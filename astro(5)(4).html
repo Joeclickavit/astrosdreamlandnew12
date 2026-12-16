@@ -1,0 +1,2098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Astro's Dreamland</title>
+    <link id="site-favicon" rel="icon" type="image/png" href="https://raw.githubusercontent.com/Joeclickavit/AstroWithUpdates/refs/heads/main/Astro_Render.webp">
+    <style>
+        /* Red & black theme inspired by provided design; preserves original layout behavior */
+        :root{--bg:#0b0b0b;--panel:#0f0f0f;--accent:#1e90ff;--muted:rgba(255,255,255,0.75);--glass:rgba(255,255,255,0.03)}
+        *{box-sizing:border-box}
+        html,body{height:100%;margin:0;font-family:Inter,Segoe UI,Roboto,Arial,sans-serif;background: radial-gradient(circle at 10% 10%, rgba(30,144,255,0.05), transparent 20%), linear-gradient(135deg,#0b0000 0%, #0b0b1a 50%, #0b0b0b 100%);color:var(--muted)}
+        .sidebar{position:fixed;left:12px;top:12px;width:76px;height:calc(100vh - 24px);background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.2));backdrop-filter:blur(6px);padding:14px;border-radius:10px;border:2px solid rgba(30,144,255,0.06);overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,0.7)}
+        .sidebar-btn{background:transparent;border:none;color:var(--muted);font-weight:800;padding:8px;margin:6px 0;border-radius:8px;cursor:pointer;width:46px;height:36px;display:flex;align-items:center;justify-content:center;border:2px solid transparent}
+        .sidebar-btn:not(.empty):hover{background:rgba(30,144,255,0.06);color:var(--accent);transform:translateX(4px)}
+        .sidebar-btn.empty{opacity:0.18;cursor:default}
+
+        .main-content{margin-left:110px;margin-right:300px;padding:28px 36px}
+        header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+        .logo{width:68px;height:68px;border-radius:8px;overflow:hidden;border:2px solid rgba(30,144,255,0.18)}
+        .logo img{width:100%;height:100%;object-fit:cover}
+        h1{margin:0;font-size:20px;letter-spacing:0.6px}
+        .sub{font-size:13px;color:rgba(255,255,255,0.6)}
+
+        .section-wrap{max-width:1200px;margin:8px auto}
+        .letter-section{background:linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.06));border-left:4px solid rgba(30,144,255,0.22);padding:12px;border-radius:10px;margin-bottom:18px}
+        .letter-header{font-size:22px;font-weight:800;color:var(--accent);margin-bottom:10px}
+        .buttons-container{display:flex;flex-direction:column;gap:8px}
+        input[type="button"]{background:transparent;border:2px solid rgba(30,144,255,0.18);padding:12px 14px;border-radius:8px;color:var(--muted);font-weight:700;text-align:left;cursor:pointer}
+        input[type="button"]:hover{background:rgba(30,144,255,0.04);color:var(--accent);transform:translateY(-2px)}
+
+        .links{margin-left:auto;display:flex;gap:12px;align-items:center}
+        .link{color:var(--accent);text-decoration:none}
+
+
+
+        @media (max-width:860px){.main-content{margin-left:88px;padding:18px}.logo{width:54px;height:54px}}
+
+/* EXTRAS PANEL */
+.extras-btn{background:linear-gradient(135deg,rgba(30,144,255,0.18),rgba(30,144,255,0.06));border:2px solid rgba(30,144,255,0.35);color:#6eb8ff;font-weight:800;font-size:13px;padding:7px 16px;border-radius:8px;cursor:pointer;letter-spacing:0.5px;transition:all 0.18s;}
+.extras-btn:hover{background:rgba(30,144,255,0.18);border-color:rgba(30,144,255,0.7);color:#fff;transform:translateY(-1px);}
+.extras-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:9997;display:none;align-items:center;justify-content:center;}
+.extras-overlay.open{display:flex;}
+.extras-modal{background:#0d0d0d;border:2px solid rgba(30,144,255,0.22);border-radius:14px;padding:26px;width:560px;max-width:94%;max-height:88vh;overflow-y:auto;overscroll-behavior:contain;scroll-behavior:smooth;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(30,144,255,0.5) transparent;box-shadow:0 24px 70px rgba(0,0,0,0.9);display:flex;flex-direction:column;gap:16px;}
+.extras-modal::-webkit-scrollbar{width:8px;}
+.extras-modal::-webkit-scrollbar-thumb{background:rgba(30,144,255,0.45);border-radius:8px;}
+.extras-modal::-webkit-scrollbar-track{background:transparent;}
+.extras-modal > *{flex-shrink:0;}
+.extras-modal-title{font-size:17px;font-weight:800;color:#6eb8ff;letter-spacing:1px;display:flex;align-items:center;gap:10px;margin-bottom:2px;}
+.extra-card{border-radius:10px;border:2px solid rgba(30,144,255,0.16);overflow:hidden;cursor:pointer;transition:border-color 0.18s,transform 0.18s,box-shadow 0.18s;background:#0b0b0b;}
+.extra-card:hover{border-color:rgba(30,144,255,0.55);transform:translateY(-2px);box-shadow:0 8px 28px rgba(30,144,255,0.15);}
+.extra-banner{width:100%;height:110px;display:block;pointer-events:none;}
+.extra-info{padding:10px 14px 12px;display:flex;align-items:center;justify-content:space-between;}
+.extra-label{font-weight:800;font-size:14px;color:rgba(255,255,255,0.9);}
+.extra-sub{font-size:11px;color:rgba(255,255,255,0.38);margin-top:2px;}
+.extra-arrow{font-size:18px;color:rgba(30,144,255,0.6);}
+/* SETTINGS MODAL */
+.settings-gear{background:none;border:none;cursor:pointer;font-size:20px;color:rgba(255,255,255,0.5);padding:6px;border-radius:8px;transition:all 0.15s;line-height:1;}
+.settings-gear:hover{color:var(--accent);transform:rotate(45deg);}
+.settings-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:9998;display:none;align-items:center;justify-content:center;}
+.settings-overlay.open{display:flex;}
+.settings-modal{background:#0f0f0f;border:2px solid rgba(30,144,255,0.2);border-radius:12px;padding:24px;width:460px;max-width:92%;box-shadow:0 20px 60px rgba(0,0,0,0.8);}
+.settings-modal h3{margin:0 0 18px;color:var(--accent);font-size:16px;display:flex;align-items:center;gap:8px;}
+.settings-label{font-size:12px;font-weight:700;color:rgba(255,255,255,0.5);text-transform:uppercase;letter-spacing:0.8px;margin:14px 0 6px;}
+.settings-input{width:100%;padding:10px 12px;border-radius:8px;border:2px solid rgba(30,144,255,0.15);background:#0b0b0b;color:var(--muted);font-size:13px;}
+.settings-input:focus{outline:none;border-color:rgba(30,144,255,0.4);}
+.settings-row{display:flex;gap:8px;margin-top:18px;}
+.settings-btn{flex:1;padding:10px;border-radius:8px;border:none;font-weight:800;font-size:13px;cursor:pointer;}
+.settings-save{background:var(--accent);color:#07060a;}
+.settings-reset{background:rgba(255,255,255,0.06);color:rgba(255,100,100,0.9);border:2px solid rgba(255,100,100,0.2);}
+.settings-close{background:rgba(255,255,255,0.06);color:var(--muted);border:2px solid rgba(255,255,255,0.08);}
+.settings-saved{font-size:12px;color:#4caf50;margin-top:8px;text-align:center;display:none;}
+    
+.search-sidebar{
+    position:fixed;
+    right:12px;
+    top:12px;
+    width:260px;
+    height:calc(100vh - 24px);
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.2));
+    backdrop-filter:blur(6px);
+    padding:14px;
+    border-radius:10px;
+    border:2px solid rgba(30,144,255,0.06);
+    overflow:hidden;
+    box-shadow:0 10px 30px rgba(0,0,0,0.7);
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+}
+.search-input{
+    padding:10px;
+    border-radius:8px;
+    border:2px solid rgba(30,144,255,0.18);
+    background:#0b0b0b;
+    color:var(--muted);
+}
+.search-results{
+    overflow:auto;
+    flex:1;
+}
+.search-item{
+    padding:8px;
+    border-radius:6px;
+    cursor:pointer;
+    font-weight:700;
+}
+.search-item:hover{
+    background:rgba(30,144,255,0.08);
+    color:var(--accent);
+}
+.disguise-btn{
+    padding:10px;
+    border-radius:8px;
+    border:none;
+    background:var(--accent);
+    color:#07060a;
+    font-weight:800;
+    cursor:pointer;
+}
+
+
+/* XP SYSTEM */
+.xp-container{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    margin-bottom:20px;
+}
+
+.xp-pfp{
+    width:48px;
+    height:48px;
+    border-radius:50%;
+    border:2px solid var(--accent);
+    cursor:pointer;
+    object-fit:cover;
+}
+
+.xp-bar-wrapper{flex:1;}
+.xp-info{
+    display:flex;
+    justify-content:space-between;
+    font-size:13px;
+    margin-bottom:4px;
+}
+.xp-bar{
+    width:100%;
+    height:10px;
+    background:#111;
+    border-radius:6px;
+    overflow:hidden;
+    border:1px solid rgba(255,255,255,0.08);
+}
+.xp-fill{
+    height:100%;
+    width:0%;
+    background:var(--accent);
+    transition:width 0.3s ease;
+}
+
+/* RECENTLY PLAYED */
+.recent-section{
+    background:linear-gradient(180deg, rgba(30,144,255,0.05), rgba(0,0,0,0.08));
+    border-left:4px solid rgba(30,144,255,0.5);
+    padding:14px;
+    border-radius:10px;
+    margin-bottom:22px;
+}
+.recent-header{
+    font-size:14px;
+    font-weight:800;
+    color:var(--accent);
+    text-transform:uppercase;
+    letter-spacing:1px;
+    margin-bottom:12px;
+}
+.recent-games{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+}
+.recent-card{
+    background:rgba(30,144,255,0.06);
+    border:2px solid rgba(30,144,255,0.18);
+    border-radius:8px;
+    padding:10px 14px;
+    cursor:pointer;
+    font-weight:700;
+    font-size:13px;
+    color:var(--muted);
+    transition:all 0.15s ease;
+}
+.recent-card:hover{
+    background:rgba(30,144,255,0.14);
+    color:var(--accent);
+    transform:translateY(-2px);
+    border-color:rgba(30,144,255,0.4);
+}
+.recent-empty{
+    color:rgba(255,255,255,0.3);
+    font-size:13px;
+    font-style:italic;
+}
+
+/* PINNED GAMES */
+.pinned-section{
+    background:linear-gradient(180deg, rgba(255,215,0,0.04), rgba(0,0,0,0.08));
+    border-left:4px solid rgba(255,200,0,0.5);
+    padding:14px;
+    border-radius:10px;
+    margin-bottom:22px;
+}
+.pinned-header{
+    font-size:14px;
+    font-weight:800;
+    color:#ffd700;
+    text-transform:uppercase;
+    letter-spacing:1px;
+    margin-bottom:12px;
+}
+.pinned-games{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+}
+.pinned-card{
+    background:rgba(255,200,0,0.06);
+    border:2px solid rgba(255,200,0,0.25);
+    border-radius:8px;
+    padding:10px 14px;
+    cursor:pointer;
+    font-weight:700;
+    font-size:13px;
+    color:var(--muted);
+    transition:all 0.15s ease;
+    display:flex;
+    align-items:center;
+    gap:8px;
+}
+.pinned-card:hover{
+    background:rgba(255,200,0,0.12);
+    color:#ffd700;
+    transform:translateY(-2px);
+    border-color:rgba(255,200,0,0.5);
+}
+.pinned-card .unpin-btn{
+    background:none;
+    border:none;
+    color:rgba(255,200,0,0.5);
+    cursor:pointer;
+    font-size:13px;
+    padding:0;
+    line-height:1;
+    transition:color 0.15s;
+}
+.pinned-card .unpin-btn:hover{
+    color:#ffd700;
+}
+.pinned-empty{
+    color:rgba(255,255,255,0.3);
+    font-size:13px;
+    font-style:italic;
+}
+.pin-btn{
+    padding:8px 10px;
+    border-radius:6px;
+    border:2px solid rgba(255,200,0,0.2);
+    background:transparent;
+    color:rgba(255,200,0,0.5);
+    cursor:pointer;
+    font-size:14px;
+    transition:all 0.15s ease;
+    line-height:1;
+}
+.pin-btn:hover{
+    background:rgba(255,200,0,0.08);
+    color:#ffd700;
+    border-color:rgba(255,200,0,0.5);
+}
+.pin-btn.pinned{
+    color:#ffd700;
+    border-color:rgba(255,200,0,0.5);
+    background:rgba(255,200,0,0.08);
+}
+
+</style>
+
+<style>
+#levelPfp{
+  object-fit: cover !important;
+  object-position: 50% 20% !important;
+}
+</style>
+
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+
+    <!-- Sidebar and content (original functionality preserved) -->
+    <div class="sidebar" id="sidebar"></div>
+
+
+
+    <div class="main-content">
+<div class="topbar">
+  <div class="searchwrap"><span class="si">&#8981;</span><input class="search-input" id="searchBox" placeholder="Search games" autocomplete="off"><div class="search-results" id="searchResults"></div></div>
+  <button class="pill" onclick="disguiseSite()">Disguise</button>
+  <button class="pill" onclick="randomGame()">🎲 Random</button>
+  <button class="pill" onclick="openWheel()">🎡 Wheel</button>
+  <button class="pill" onclick="hideSite()">Hide</button>
+</div>
+        <header>
+            <div class="logo"><img src="https://raw.githubusercontent.com/Joeclickavit/AstroWithUpdates/refs/heads/main/Astro_Render.webp" alt="Astro's Dreamland logo"></div>
+            <div>
+                <h1>Astro's Dreamland</h1>
+                <div class="sub">🇦🇸🇹🇷🇴 ⦂🇩</div>
+            </div>
+            <button class="extras-btn" onclick="document.getElementById('extrasOverlay').classList.add('open')">✦ Extras</button>
+            <button class="settings-gear" onclick="document.getElementById('settingsOverlay').classList.add('open')" title="Settings">⚙️</button>
+        </header>
+
+<!-- Settings Modal -->
+<div class="settings-overlay" id="settingsOverlay" onclick="if(event.target===this)this.classList.remove('open')">
+    <div class="settings-modal">
+        <h3>⚙️ Site Settings</h3>
+
+        <div class="settings-label">Disguise Site — Tab Title</div>
+        <input class="settings-input" id="set-disguise-title" placeholder="e.g. ParentVUE">
+
+        <div class="settings-label">Disguise Site — Favicon URL</div>
+        <input class="settings-input" id="set-disguise-favicon" placeholder="https://...">
+
+        <div class="settings-label">Hide Site — URL (shown in iframe)</div>
+        <input class="settings-input" id="set-hide-url" placeholder="https://...">
+
+        <div class="settings-row">
+            <button class="settings-btn settings-save" onclick="saveSettings()">Save</button>
+            <button class="settings-btn settings-reset" onclick="resetSettings()">Reset to Default</button>
+            <button class="settings-btn settings-close" onclick="document.getElementById('settingsOverlay').classList.remove('open')">Close</button>
+        </div>
+        <div class="settings-saved" id="settingsSaved">✓ Saved!</div>
+    </div>
+</div>
+
+<!-- Extras Modal -->
+<div class="extras-overlay" id="extrasOverlay" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="extras-modal">
+    <div class="extras-modal-title">✦ Extras</div>
+
+    <!-- Minecraft Mods -->
+    <div class="extra-card" id="minecraftModsCard">
+      <svg class="extra-banner" viewBox="0 0 560 110" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="mcmodsbg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#071b0c"/>
+            <stop offset="100%" stop-color="#102b18"/>
+          </linearGradient>
+        </defs>
+        <rect width="560" height="110" fill="url(#mcmodsbg)"/>
+        <rect x="24" y="25" width="60" height="60" rx="5" fill="#4caf50" stroke="#8be28e" stroke-width="2"/>
+        <path d="M24 43h60M24 63h60M44 25v60M64 25v60" stroke="#174d26" stroke-width="3"/>
+        <text x="105" y="52" font-family="Arial Black,sans-serif" font-size="24" font-weight="900" fill="#ffffff">Minecraft Mods</text>
+        <text x="106" y="74" font-family="Arial,sans-serif" font-size="11" fill="#8be28e" letter-spacing="1">MOD STORE · ASTRO'S DREAMLAND</text>
+      </svg>
+      <div class="extra-info">
+        <div><div class="extra-label">Minecraft Mods</div><div class="extra-sub">Browse the Minecraft mod store</div></div>
+        <div class="extra-arrow">→</div>
+      </div>
+    </div>
+
+    <!-- Messages -->
+    <div class="extra-card" id="messagesCard">
+      <svg class="extra-banner" viewBox="0 0 560 110" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="messagesbg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#10102d"/>
+            <stop offset="100%" stop-color="#082b3a"/>
+          </linearGradient>
+          <filter id="messagesglow"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <rect width="560" height="110" fill="url(#messagesbg)"/>
+        <circle cx="54" cy="55" r="34" fill="rgba(30,144,255,0.12)" stroke="rgba(110,184,255,0.4)" stroke-width="1.5"/>
+        <path d="M31 38 Q31 31 39 31 H69 Q77 31 77 39 V58 Q77 66 69 66 H51 L39 77 V66 Q31 66 31 58 Z"
+              fill="#1e90ff" stroke="#9bd7ff" stroke-width="2" stroke-linejoin="round" filter="url(#messagesglow)"/>
+        <circle cx="45" cy="49" r="2.5" fill="#071b2b"/>
+        <circle cx="54" cy="49" r="2.5" fill="#071b2b"/>
+        <circle cx="63" cy="49" r="2.5" fill="#071b2b"/>
+        <text x="105" y="52" font-family="Arial Black,sans-serif" font-size="24" font-weight="900" fill="#ffffff">Messages</text>
+        <text x="106" y="74" font-family="Arial,sans-serif" font-size="11" fill="#8bd8ff" letter-spacing="1">CHAT · ASTRO'S DREAMLAND</text>
+      </svg>
+      <div class="extra-info">
+        <div><div class="extra-label">Messages</div><div class="extra-sub">Open Messages</div></div>
+        <div class="extra-arrow">→</div>
+      </div>
+    </div>
+
+    <!-- Astro MP3 Player -->
+    <div class="extra-card" id="mp3Card">
+      <svg class="extra-banner" viewBox="0 0 560 110" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="mp3bg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#020b1a"/>
+            <stop offset="100%" stop-color="#050d22"/>
+          </linearGradient>
+          <filter id="mp3glow"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <rect width="560" height="110" fill="url(#mp3bg)"/>
+        <ellipse cx="70" cy="55" rx="85" ry="52" fill="rgba(30,144,255,0.08)"/>
+        <ellipse cx="490" cy="55" rx="85" ry="52" fill="rgba(0,212,255,0.06)"/>
+        <!-- disc -->
+        <circle cx="55" cy="55" r="34" fill="rgba(30,144,255,0.15)" stroke="rgba(30,144,255,0.35)" stroke-width="1.5" filter="url(#mp3glow)"/>
+        <circle cx="55" cy="55" r="22" fill="rgba(10,20,50,0.9)" stroke="rgba(30,144,255,0.2)" stroke-width="1"/>
+        <circle cx="55" cy="55" r="6" fill="rgba(30,144,255,0.7)"/>
+        <!-- sound bars -->
+        <rect x="100" y="65" width="6" height="14" rx="3" fill="rgba(30,144,255,0.5)"/>
+        <rect x="110" y="55" width="6" height="24" rx="3" fill="rgba(30,144,255,0.7)"/>
+        <rect x="120" y="48" width="6" height="31" rx="3" fill="#1e90ff"/>
+        <rect x="130" y="58" width="6" height="21" rx="3" fill="rgba(30,144,255,0.7)"/>
+        <rect x="140" y="68" width="6" height="11" rx="3" fill="rgba(30,144,255,0.5)"/>
+        <!-- title -->
+        <text x="160" y="52" font-family="Arial Black,sans-serif" font-size="20" font-weight="900" fill="#ffffff" letter-spacing="0.5">Astro MP3</text>
+        <text x="161" y="68" font-family="Arial Black,sans-serif" font-size="11" font-weight="700" fill="#00d4ff" letter-spacing="2">PLAYER</text>
+        <!-- sub -->
+        <text x="161" y="86" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.35)" letter-spacing="0.5">Fan-made music player · Joeclickavit · GitHub</text>
+        <!-- deco right -->
+        <line x1="420" y1="35" x2="540" y2="35" stroke="rgba(30,144,255,0.15)" stroke-width="1"/>
+        <line x1="420" y1="75" x2="540" y2="75" stroke="rgba(30,144,255,0.15)" stroke-width="1"/>
+        <text x="485" y="64" font-family="Arial,sans-serif" font-size="30" fill="rgba(30,144,255,0.1)" text-anchor="middle">♪</text>
+      </svg>
+      <div class="extra-info">
+        <div><div class="extra-label">Astro MP3 Player</div><div class="extra-sub">good mp3 player 10/10 · works perfect tho</div></div>
+        <div class="extra-arrow">→</div>
+      </div>
+    </div>
+
+    <!-- The Vee-Forum -->
+    <div class="extra-card" id="veeForumCard">
+      <svg class="extra-banner" viewBox="0 0 560 110" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="veeforumbg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#071b0c"/>
+            <stop offset="100%" stop-color="#102b18"/>
+          </linearGradient>
+        </defs>
+        <rect width="560" height="110" fill="url(#veeforumbg)"/>
+        <ellipse cx="70" cy="55" rx="85" ry="52" fill="rgba(76,175,80,0.10)"/>
+        <image href="https://cdn.jsdelivr.net/gh/Joeclickavit/VEEFORUMS123@main/Ability_on_cooldown_Sticker.webp" x="14" y="5" width="100" height="100" preserveAspectRatio="xMidYMid meet"/>
+        <text x="135" y="52" font-family="Arial Black,sans-serif" font-size="24" font-weight="900" fill="#ffffff">The Vee-Forum</text>
+        <text x="136" y="74" font-family="Arial,sans-serif" font-size="11" fill="#8be28e" letter-spacing="1">FORUM WEBSITE · ASTRO'S DREAMLAND</text>
+      </svg>
+      <div class="extra-info">
+        <div><div class="extra-label" style="color:#4caf50;">The Vee-Forum</div><div class="extra-sub">Forum Website</div></div>
+        <div class="extra-arrow" style="color:rgba(76,175,80,0.7);">→</div>
+      </div>
+    </div>
+
+    <div class="extra-card" onclick="openCustomFile()">
+      <img class="extra-img" src="https://cdn.jsdelivr.net/gh/Joeclickavit/cooolllll/Screenshot%202026-02-18%20at%2016-55-58%20gn-math.png" alt="gn-math">
+      <div class="extra-info"><div class="extra-label">gn-math</div><div class="extra-arrow">→</div></div>
+    </div>
+
+    <div class="extra-card" onclick="openAstroTalk()">
+      <img class="extra-img" src="https://cdn.jsdelivr.net/gh/Joeclickavit/AstrosDreamland999/Screenshot%202026-04-03%20at%2015-31-33%20AstroTalk.png" alt="AstroTalk">
+      <div class="extra-info"><div class="extra-label">AstroTalk</div><div class="extra-arrow">→</div></div>
+    </div>
+
+    <button onclick="document.getElementById('extrasOverlay').classList.remove('open')" style="background:rgba(255,255,255,0.05);border:2px solid rgba(255,255,255,0.08);color:rgba(255,255,255,0.5);font-weight:800;padding:9px;border-radius:8px;cursor:pointer;font-size:13px;margin-top:2px;">Close</button>
+  </div>
+</div>
+
+<div class="xp-container">
+    <img id="levelPfp" class="xp-pfp" src="" />
+    <div class="xp-bar-wrapper">
+        <div class="xp-info">
+            <span id="levelText">Level 0</span>
+            <span id="xpText">0 / 100 XP</span>
+        </div>
+        <div class="xp-bar">
+            <div id="xpFill" class="xp-fill"></div>
+        </div>
+    </div>
+</div>
+
+
+        <div class="section-wrap">
+            <div class="pinned-section">
+                <div class="pinned-header">📌 Pinned Games</div>
+                <div class="pinned-games" id="pinnedGames">
+                    <span class="pinned-empty">No games pinned yet — pin up to 3 favorites!</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="section-wrap">
+            <div class="recent-section">
+                <div class="recent-header">🕹️ Recently Played</div>
+                <div class="recent-games" id="recentGames">
+                    <span class="recent-empty">No games played yet — launch one to get started!</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="section-wrap" id="sections-container"></div>
+    </div>
+
+    <script>
+        // Cache-bust once per day (instead of on every click) so jsDelivr/browser caching
+        // still works but you pick up repo updates the next day.
+        const CACHE_STAMP = new Date().toISOString().slice(0, 10);
+
+        // Fetch an HTML page and open it in a normal new tab (no about:blank).
+        // Uses a blob: URL so it works even when the CDN serves the file as plain text.
+        function openPage(url, transform){
+            return fetch(url)
+                .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+                .then(text => {
+                    if(transform) text = transform(text);
+                    const blobUrl = URL.createObjectURL(new Blob([text], { type: 'text/html' }));
+                    const w = window.open(blobUrl, '_blank');
+                    if(!w) alert('Popup blocked. Allow popups for this site and try again.');
+                    return w;
+                })
+                .catch(err => {
+                    console.error('Could not open page:', url, err);
+                    alert('Could not load that page. Check your connection and try again.');
+                    return null;
+                });
+        }
+
+        // One place that launches a game: gives XP, records it as recent, opens it.
+        // Fill these in once a host serves the games as real pages (e.g. GitHub Pages).
+        // Leave '' to keep the blob: fallback. Example: 'https://yourname.github.io/gameloader/'
+        const DIRECT_HOSTS = { gameloader: '', ugs: '' };
+
+        function launchGame(file){
+            addXP(xpPerGame());
+            recordRecentGame(file);
+            const src = (window.fileSources || {})[file] || 'ugs';
+            const base = DIRECT_HOSTS[src];
+            const normalized = file.toLowerCase().endsWith('.html') ? file : file + '.html';
+            if(base){
+                window.open(base + normalized.split('/').map(encodeURIComponent).join('/'), '_blank');
+                return;
+            }
+            const name = String(file).replace(/^cl/i,'').replace(/\.html$/i,'').replace(/[<>&"]/g,'');
+            openPage(gameUrlFor(file), t => /<title/i.test(t) ? t : t.replace(/<head[^>]*>/i, m => m + '<title>' + name + '</title>'));
+        }
+
+        function gameUrlFor(filename){
+            const normalized = filename.toLowerCase().endsWith('.html') ? filename : filename + '.html';
+            // Encode each path segment separately so GameLoader subfolders remain valid URLs.
+            const encoded = normalized.split('/').map(encodeURIComponent).join('/');
+            const src = (window.fileSources || {})[filename] || 'ugs';
+            if(src === 'gameloader'){
+                return `https://cdn.jsdelivr.net/gh/Joeclickavit/gameloader@${encodeURIComponent(window.gameLoaderBranch || 'main')}/${encoded}?v=${CACHE_STAMP}`;
+            }
+            return `https://cdn.jsdelivr.net/gh/bubbls/ugs-singlefile/UGS-Files/${encoded}?v=${CACHE_STAMP}`;
+        }
+
+        // UGS declares its game list as a top-level `let files`, which is not
+        // exposed as `window.files`. Always use that real list when it exists,
+        // and fall back to window.files if the UGS list failed to load.
+        function getGameFiles() {
+            if (typeof files !== 'undefined' && Array.isArray(files)) return files;
+            if (Array.isArray(window.files)) return window.files;
+            return [];
+        }
+
+        function astroGenerateSections() {
+            const allChars = ['0','1','2','3','4','5','6','7','8','9',
+                            'A','B','C','D','E','F','G','H','I','J','K','L','M',
+                            'N','O','P','Q','R','S','T','U','V','W','X','Y','Z','#'];
+            
+            const filesByChar = {};
+            allChars.forEach(char => {
+                filesByChar[char] = [];
+            });
+
+            getGameFiles().forEach(file => {
+                const lower = file.toLowerCase();
+                let firstChar;
+                if (lower.startsWith('cl')) {
+                    const afterCl = lower.substring(2);
+                    if (afterCl.length > 0) firstChar = afterCl[0].toUpperCase();
+                } else {
+                    firstChar = lower[0].toUpperCase();
+                }
+                if (firstChar && filesByChar[firstChar]) { filesByChar[firstChar].push(file); } else { filesByChar['#'].push(file); }
+            });
+
+            const container = document.getElementById('sections-container');
+            container.innerHTML = '';
+            allChars.forEach(char => {
+                const section = document.createElement('div');
+                section.className = 'letter-section';
+                section.id = `section-${char}`;
+                
+                const header = document.createElement('div');
+                header.className = 'letter-header';
+                header.textContent = char;
+                section.appendChild(header);
+
+                const buttonsContainer = document.createElement('div');
+                buttonsContainer.className = 'buttons-container';
+
+                if (filesByChar[char].length > 0) {
+                    filesByChar[char].forEach(file => {
+                        const wrapper = document.createElement('div');
+                        wrapper.className = 'game-card';
+
+                        const playBtn = document.createElement('input');
+                        playBtn.type = 'button';
+                        playBtn.value = /^cl/i.test(file) ? file.replace(/^cl/i,'') : file.replace(/\.html$/i,'');
+                        playBtn.style.flex = '1';
+
+                        playBtn.onclick = () => launchGame(file);
+
+                        const downloadBtn = document.createElement('button');
+                        downloadBtn.textContent = '⬇'; downloadBtn.className = 'icon-btn'; downloadBtn.title = 'Download';
+
+                        downloadBtn.onclick = () => {
+                            const normalized = file.endsWith('.html') ? file : file + '.html';
+                            fetch(gameUrlFor(file))
+                                .then(response => { if(!response.ok) throw new Error('HTTP ' + response.status); return response.text(); })
+                                .then(text => {
+                                    const blob = new Blob([text], { type: 'text/html' });
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement('a');
+                                    a.href = url;
+                                    a.download = normalized.split('/').pop();
+                                    a.click();
+                                    URL.revokeObjectURL(url);
+                                })
+                                .catch(err => {
+                                    console.error('Download failed:', err);
+                                    alert('Could not download that game. Check your connection and try again.');
+                                });
+                        };
+
+                        wrapper.appendChild(playBtn);
+                        wrapper.appendChild(downloadBtn);
+
+                        const pinBtn = document.createElement('button');
+                        pinBtn.className = 'pin-btn';
+                        pinBtn.dataset.file = file;
+                        pinBtn.title = 'Pin game';
+                        pinBtn.textContent = '📌';
+                        const updatePinState = () => {
+                            const pinned = getPinnedGames();
+                            if(pinned.includes(file)){
+                                pinBtn.classList.add('pinned');
+                                pinBtn.title = 'Unpin game';
+                            } else {
+                                pinBtn.classList.remove('pinned');
+                                pinBtn.title = 'Pin game';
+                            }
+                        };
+                        updatePinState();
+                        pinBtn.onclick = () => {
+                            togglePin(file);
+                            updatePinState();
+                        };
+                        wrapper.appendChild(pinBtn);
+                        const wheelBtn = document.createElement('button');
+                        wheelBtn.className = 'icon-btn wheel-btn';
+                        wheelBtn.dataset.file = file;
+                        wheelBtn.textContent = '🎡';
+                        wheelBtn.title = 'Add to wheel';
+                        wheelBtn.onclick = () => toggleWheel(file);
+                        if(getWheel().includes(file)) wheelBtn.classList.add('inwheel');
+                        wrapper.appendChild(wheelBtn);
+
+                        buttonsContainer.appendChild(wrapper);
+                    });
+                } else {
+                    section.classList.add('empty');
+                    const emptyMsg = document.createElement('div');
+                    emptyMsg.className = 'empty-message';
+                    emptyMsg.textContent = 'No files';
+                    buttonsContainer.appendChild(emptyMsg);
+                }
+
+                section.appendChild(buttonsContainer);
+                container.appendChild(section);
+            });
+
+            astroGenerateSidebar(allChars, filesByChar);
+        }
+
+        function astroGenerateSidebar(allChars, filesByChar) {
+            const sidebar = document.getElementById('sidebar');
+            sidebar.innerHTML = '';
+            allChars.forEach(char => {
+                const btn = document.createElement('button');
+                btn.className = 'sidebar-btn';
+                btn.textContent = char;
+                
+                if (filesByChar[char].length === 0) {
+                    btn.classList.add('empty');
+                } else {
+                    btn.onclick = () => {
+                        const section = document.getElementById(`section-${char}`);
+                        if (section) {
+                            section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }
+                    };
+                }
+                
+                sidebar.appendChild(btn);
+            });
+        }
+
+    
+function openCustomFile(){
+    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/cooolllll/singlefile.html?v=${CACHE_STAMP}`);
+}
+
+let astroTalkWindow = null;
+
+function openAstroTalk(){
+    const payload = { level, xp, chosen_pfp: localStorage.getItem('astro_chosen_pfp') || null };
+    // Inject level data as a global before the page's own scripts run
+    const inject = '<script>window.__ASTRO_DATA__=' + JSON.stringify(payload) + ';<\/script>';
+    openPage(
+        `https://raw.githubusercontent.com/Joeclickavit/testur-/refs/heads/main/astrotalkoffical.html?v=${CACHE_STAMP}`,
+        t => t.replace('</head>', inject + '</head>')
+    ).then(w => { if(w) astroTalkWindow = w; });
+}
+
+function openMp3Player(){
+    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/astromp3@main/astro-mp3-player(1).html?v=${CACHE_STAMP}`);
+}
+document.getElementById('mp3Card').addEventListener('click', openMp3Player);
+
+function openMinecraftMods(){
+    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/astromods@main/mc_mod_store(3).html?v=${CACHE_STAMP}`);
+}
+document.getElementById('minecraftModsCard').addEventListener('click', openMinecraftMods);
+
+function openMessages(){
+    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/messageskiddo@main/Messages_gcs_enhanced.html?v=${CACHE_STAMP}`);
+}
+document.getElementById('messagesCard').addEventListener('click', openMessages);
+
+// The Vee-Forum
+const VEE_FORUM_URL = 'https://cdn.jsdelivr.net/gh/Joeclickavit/VEEFORUM@main/index(7).html';
+function openVeeForum(){
+    openPage(VEE_FORUM_URL + '?v=' + CACHE_STAMP);
+}
+document.getElementById('veeForumCard').addEventListener('click', openVeeForum);
+
+
+
+const DEFAULTS = {
+    disguiseTitle:  'ParentVUE',
+    disguiseFavicon:'https://va-wjccp-psv.edupoint.com/favicon.ico?regenerateSessionId=true',
+    hideUrl:        'https://va-wjccp-psv.edupoint.com/PXP2_Login.aspx'
+};
+
+function getSettings(){
+    try{ return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('astro_settings') || '{}')); }
+    catch(e){ return Object.assign({}, DEFAULTS); }
+}
+
+function saveSettings(){
+    const s = {
+        disguiseTitle:  document.getElementById('set-disguise-title').value.trim()  || DEFAULTS.disguiseTitle,
+        disguiseFavicon:document.getElementById('set-disguise-favicon').value.trim() || DEFAULTS.disguiseFavicon,
+        hideUrl:        document.getElementById('set-hide-url').value.trim()         || DEFAULTS.hideUrl
+    };
+    localStorage.setItem('astro_settings', JSON.stringify(s));
+    const msg = document.getElementById('settingsSaved');
+    msg.style.display = 'block';
+    setTimeout(() => msg.style.display = 'none', 2000);
+}
+
+function resetSettings(){
+    localStorage.removeItem('astro_settings');
+    populateSettingsInputs();
+    const msg = document.getElementById('settingsSaved');
+    msg.textContent = '✓ Reset to defaults!';
+    msg.style.display = 'block';
+    setTimeout(() => { msg.style.display = 'none'; msg.textContent = '✓ Saved!'; }, 2000);
+}
+
+function populateSettingsInputs(){
+    const s = getSettings();
+    document.getElementById('set-disguise-title').value   = s.disguiseTitle;
+    document.getElementById('set-disguise-favicon').value = s.disguiseFavicon;
+    document.getElementById('set-hide-url').value         = s.hideUrl;
+}
+
+document.getElementById('settingsOverlay').addEventListener('click', function(e){
+    if(e.target === this) this.classList.remove('open');
+});
+document.querySelector('.settings-gear').addEventListener('click', populateSettingsInputs);
+
+function disguiseSite(){
+    const s = getSettings();
+    document.title = s.disguiseTitle;
+    document.getElementById('site-favicon').href = s.disguiseFavicon;
+}
+
+const searchBox = document.getElementById('searchBox');
+const searchResults = document.getElementById('searchResults');
+
+searchBox.addEventListener('input', () => {
+    const q = searchBox.value.toLowerCase();
+    searchResults.innerHTML = '';
+    if(!q) return;
+
+    getGameFiles().filter(f => String(f).toLowerCase().includes(q)).slice(0,100).forEach(file => {
+        const div = document.createElement('div');
+        div.className = 'search-item';
+        div.textContent = file.replace(/^cl/i,'').replace(/\.html$/i,'');
+        div.onclick = () => launchGame(file);
+        searchResults.appendChild(div);
+    });
+});
+
+</script>
+
+<script>
+let siteHidden=false;
+let iframeEl=null;
+let overlay=null;
+
+
+function hideSite(){
+  if(!siteHidden){
+    iframeEl=document.createElement('iframe');
+    iframeEl.src = getSettings().hideUrl;
+    Object.assign(iframeEl.style,{
+      position:"fixed",top:"0",left:"0",width:"100%",height:"100%",
+      zIndex:"99998",border:"none"
+    });
+    document.body.appendChild(iframeEl);
+
+    overlay=document.createElement('div');
+    Object.assign(overlay.style,{
+      position:"fixed",top:"0",left:"0",width:"100%",height:"100%",
+      zIndex:"99999",background:"transparent",cursor:"pointer"
+    });
+    overlay.onclick=()=>{ 
+      iframeEl.remove(); iframeEl=null; 
+      overlay.remove(); overlay=null;
+      siteHidden=false;
+    };
+    document.body.appendChild(overlay);
+
+    siteHidden=true;
+  } else {
+    if(iframeEl){iframeEl.remove();iframeEl=null;}
+    if(overlay){overlay.remove(); overlay=null;}
+    siteHidden=false;
+  }
+}
+
+
+
+</script>
+
+<script>
+/* ================= XP SYSTEM ================= */
+
+let level = parseInt(localStorage.getItem("astro_level")) || 0;
+let xp = parseInt(localStorage.getItem("astro_xp")) || 0;
+
+const pfpMilestones = {
+    0: "https://cdn.jsdelivr.net/gh/Joeclickavit/astrosilly@main/Vintage_Astro.webp",
+    1: "https://cdn.jsdelivr.net/gh/Joeclickavit/astrosilly@main/Astro.webp",
+    25: "https://cdn.jsdelivr.net/gh/Joeclickavit/astrosilly@main/North_Star.webp",
+    100: "https://cdn.jsdelivr.net/gh/Joeclickavit/astrosilly@main/Bedtime_Bear.webp",
+    250: "https://cdn.jsdelivr.net/gh/Joeclickavit/astrosilly@main/Star-Time_Astro.webp",
+    500: "https://cdn.jsdelivr.net/gh/Joeclickavit/astrosilly@main/Starry_Night.webp",
+    1000: "https://cdn.jsdelivr.net/gh/Joeclickavit/astrosilly@main/Scarlet_Night.webp"
+};
+
+// Linear curve: level 0 needs 100 XP, level 100 needs 1,600, level 1000 needs 15,100.
+// XP per game also grows (see xpPerGame), so late levels take roughly 20-30 games each.
+function xpNeeded(lvl){
+    return 100 + lvl * 15;
+}
+
+function xpPerGame(){
+    return 25 + Math.floor(level / 10) * 5;
+}
+
+function updateUI(){
+    const needed = xpNeeded(level);
+    document.getElementById("levelText").innerText = "Level " + level;
+    document.getElementById("xpText").innerText = xp + " / " + needed + " XP  (" + xpPerGame() + " XP/game)";
+    document.getElementById("xpFill").style.width = Math.min(100, xp / needed * 100) + "%";
+
+    // Only auto-set pfp if user hasn't manually chosen one
+    let chosenPfp = localStorage.getItem("astro_chosen_pfp");
+    // Normalize older Fastly jsDelivr profile-image URLs to the standard CDN host.
+    if(chosenPfp && chosenPfp.includes("fastly.jsdelivr.net")){
+        chosenPfp = chosenPfp.replace("fastly.jsdelivr.net", "cdn.jsdelivr.net");
+        localStorage.setItem("astro_chosen_pfp", chosenPfp);
+    }
+    if(!chosenPfp){
+        let currentPfp = pfpMilestones[0];
+        Object.keys(pfpMilestones).forEach(m => {
+            if(level >= parseInt(m)){
+                currentPfp = pfpMilestones[m];
+            }
+        });
+        document.getElementById("levelPfp").src = currentPfp;
+    } else {
+        document.getElementById("levelPfp").src = chosenPfp;
+    }
+}
+
+function addXP(amount){
+    xp += amount;
+    while(xp >= xpNeeded(level)){
+        xp -= xpNeeded(level);
+        level++;
+    }
+    localStorage.setItem("astro_level", level);
+    localStorage.setItem("astro_xp", xp);
+    updateUI();
+    // Push live update to AstroTalk if it's open
+    if(astroTalkWindow && !astroTalkWindow.closed){
+        astroTalkWindow.postMessage({
+            type: 'astro_xp_update',
+            level, xp,
+            chosen_pfp: localStorage.getItem('astro_chosen_pfp') || null
+        }, '*');
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    // Settle any saved XP that no longer fits the current curve (e.g. after a formula change).
+    while(xp >= xpNeeded(level)){
+        xp -= xpNeeded(level);
+        level++;
+    }
+    localStorage.setItem("astro_level", level);
+    localStorage.setItem("astro_xp", xp);
+    updateUI();
+
+    // Avatar picker unlocks at the final avatar milestone.
+    if(level >= 1000){
+        document.getElementById("levelPfp").onclick = () => {
+            const unlocked = Object.keys(pfpMilestones)
+                .filter(m => level >= parseInt(m))
+                .map(m => pfpMilestones[m]);
+
+            const choice = prompt("Choose avatar number:\n" + 
+                unlocked.map((_,i)=> i + ": Avatar").join("\n")
+            );
+
+            if(unlocked[choice]){
+                const chosen = unlocked[choice].replace("fastly.jsdelivr.net", "cdn.jsdelivr.net");
+                localStorage.setItem("astro_chosen_pfp", chosen);
+                document.getElementById("levelPfp").src = chosen;
+            }
+        };
+    }
+});
+</script>
+
+<script>
+/* ================= PINNED GAMES ================= */
+function getPinnedGames(){
+    try{ return JSON.parse(localStorage.getItem("astro_pinned") || "[]"); }
+    catch(e){ return []; }
+}
+
+function togglePin(file){
+    let pinned = getPinnedGames();
+    if(pinned.includes(file)){
+        pinned = pinned.filter(f => f !== file);
+    } else {
+        if(pinned.length >= 3){
+            alert("You can only pin up to 3 games! Unpin one first.");
+            return;
+        }
+        pinned.push(file);
+    }
+    localStorage.setItem("astro_pinned", JSON.stringify(pinned));
+    renderPinnedGames();
+    refreshAllPinButtons();
+}
+
+function refreshAllPinButtons(){
+    const pinned = getPinnedGames();
+    document.querySelectorAll('.pin-btn[data-file]').forEach(btn => {
+        const f = btn.dataset.file;
+        if(pinned.includes(f)){
+            btn.classList.add('pinned');
+            btn.title = 'Unpin game';
+        } else {
+            btn.classList.remove('pinned');
+            btn.title = 'Pin game';
+        }
+    });
+}
+
+function renderPinnedGames(){
+    const container = document.getElementById("pinnedGames");
+    if(!container) return;
+    const pinned = getPinnedGames();
+    if(pinned.length === 0){
+        container.innerHTML = '<span class="pinned-empty">No games pinned yet — pin up to 3 favorites!</span>';
+        return;
+    }
+    container.innerHTML = '';
+    pinned.forEach(file => {
+        const card = document.createElement('div');
+        card.className = 'pinned-card';
+
+        const label = document.createElement('span');
+        label.textContent = '📌 ' + file.replace(/^cl/i,'').replace(/\.html$/i,'');
+        label.style.flex = '1';
+        label.style.cursor = 'pointer';
+        label.onclick = () => launchGame(file);
+
+        const unpinBtn = document.createElement('button');
+        unpinBtn.className = 'unpin-btn';
+        unpinBtn.textContent = '✕';
+        unpinBtn.title = 'Unpin';
+        unpinBtn.onclick = (e) => {
+            e.stopPropagation();
+            togglePin(file);
+        };
+
+        card.appendChild(label);
+        card.appendChild(unpinBtn);
+        container.appendChild(card);
+    });
+}
+
+document.addEventListener("DOMContentLoaded", renderPinnedGames);
+
+/* ================= RECENTLY PLAYED ================= */
+function getRecentGames(){
+    try{ return JSON.parse(localStorage.getItem("astro_recent") || "[]"); }
+    catch(e){ return []; }
+}
+
+function recordRecentGame(file){
+    let recent = getRecentGames();
+    recent = recent.filter(f => f !== file);
+    recent.unshift(file);
+    recent = recent.slice(0, 5);
+    localStorage.setItem("astro_recent", JSON.stringify(recent));
+    renderRecentGames();
+}
+
+function renderRecentGames(){
+    const container = document.getElementById("recentGames");
+    if(!container) return;
+    const recent = getRecentGames();
+    if(recent.length === 0){
+        container.innerHTML = '<span class="recent-empty">No games played yet — launch one to get started!</span>';
+        return;
+    }
+    container.innerHTML = '';
+    recent.forEach(file => {
+        const card = document.createElement('div');
+        card.className = 'recent-card';
+        card.textContent = '▶ ' + file.replace(/^cl/i,'').replace(/\.html$/i,'');
+        card.onclick = () => launchGame(file);
+        container.appendChild(card);
+    });
+}
+
+document.addEventListener("DOMContentLoaded", renderRecentGames);
+</script>
+
+<!-- ================= ASTRO ADS ================= -->
+<style>
+.ad-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:99999;display:flex;align-items:center;justify-content:center;}
+.ad-modal{background:#0f0f0f;border:2px solid rgba(30,144,255,0.3);border-radius:12px;padding:24px;width:420px;max-width:92%;box-shadow:0 20px 60px rgba(0,0,0,0.9);position:relative;}
+.ad-close{position:absolute;top:10px;right:12px;background:none;border:none;color:rgba(255,255,255,0.5);font-size:20px;cursor:pointer;line-height:1;}
+.ad-close:hover{color:#fff;}
+.ad-label{font-size:10px;font-weight:800;color:rgba(30,144,255,0.6);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;}
+.ad-body{font-size:14px;color:rgba(255,255,255,0.8);line-height:1.6;white-space:pre-wrap;word-break:break-word;}
+.ad-body a{color:var(--accent);text-decoration:underline;}
+</style>
+
+<div class="ad-overlay" id="adOverlay" style="display:none;">
+  <div class="ad-modal">
+    <button class="ad-close" onclick="document.getElementById('adOverlay').style.display='none'">✕</button>
+    <div class="ad-label">📢 Astro Ads</div>
+    <div class="ad-body" id="adBody">Loading...</div>
+  </div>
+</div>
+
+<script>
+window.cachedJSON = function(url, key, ttl){
+  let c = null; try{ c = JSON.parse(localStorage.getItem(key) || 'null'); }catch(e){}
+  if(c && Date.now() - c.t < ttl) return Promise.resolve(c.d);
+  return fetch(url).then(r => { if(!r.ok) throw new Error(r.status); return r.json(); })
+    .then(d => { try{ localStorage.setItem(key, JSON.stringify({t:Date.now(), d})); }catch(e){} return d; })
+    .catch(e => { if(c) return c.d; throw e; });
+};
+(function(){
+  const API = "https://api.github.com/repos/Joeclickavit/AstroAds/contents/";
+  function render(text){
+    const body = document.getElementById('adBody');
+    body.textContent = '';
+    text.split(/(https?:\/\/[^\s]+)/g).forEach((part, i) => {
+      if(i % 2){
+        const a = document.createElement('a');
+        a.href = part; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = part;
+        body.appendChild(a);
+      } else body.appendChild(document.createTextNode(part));
+    });
+    document.getElementById('adOverlay').style.display = 'flex';
+  }
+  cachedJSON(API, 'astro_ads_list', 6*3600e3).then(files => {
+    const txts = (Array.isArray(files) ? files : []).filter(f => f.name.endsWith('.txt'));
+    if(!txts.length) return;
+    const pick = txts[Math.floor(Math.random() * txts.length)];
+    return fetch(pick.download_url).then(r => r.text()).then(render);
+  }).catch(() => {});
+})();
+</script>
+
+    <script>
+        // Track which file came from which source so clicks go to the right CDN.
+        window.fileSources = window.fileSources || {};
+        window.gameLoaderBranch = 'main';
+
+        function glLoad(){ try{ return JSON.parse(localStorage.getItem('astro_gl_cache')||'null'); }catch(e){ return null; } }
+        function glSave(files){ try{ localStorage.setItem('astro_gl_cache', JSON.stringify({t:Date.now(), branch:window.gameLoaderBranch, files})); }catch(e){} }
+        async function fetchGameloaderFiles(callback){
+            const repoApi = 'https://api.github.com/repos/Joeclickavit/gameloader';
+            const cached = glLoad();
+            if(cached && Date.now() - cached.t < 6*3600e3){ window.gameLoaderBranch = cached.branch || 'main'; callback(cached.files); return; }
+            let branches = ['main', 'master'];
+
+            // Discover the repository's actual default branch rather than assuming it is main.
+            try {
+                const repoResponse = await fetch(repoApi, { cache: 'no-store' });
+                if (repoResponse.ok) {
+                    const repoData = await repoResponse.json();
+                    if (repoData.default_branch) {
+                        window.gameLoaderBranch = repoData.default_branch;
+                        branches = [repoData.default_branch, ...branches.filter(b => b !== repoData.default_branch)];
+                    }
+                }
+            } catch (error) {
+                console.warn('GameLoader: could not detect default branch; trying main/master.', error);
+            }
+
+            let lastError = null;
+            for (const branch of branches) {
+                try {
+                    const response = await fetch(`${repoApi}/git/trees/${encodeURIComponent(branch)}?recursive=1`, { cache: 'no-store' });
+                    if (!response.ok) throw new Error(`GitHub tree API returned HTTP ${response.status}`);
+                    const data = await response.json();
+                    if (!Array.isArray(data.tree)) throw new Error(data.message || 'Unexpected GitHub tree response');
+
+                    const htmlFiles = data.tree
+                        .filter(item => item.type === 'blob' && typeof item.path === 'string' && item.path.toLowerCase().endsWith('.html'))
+                        .map(item => item.path)
+                        .sort((a, b) => a.localeCompare(b));
+
+                    window.gameLoaderBranch = branch;
+                    console.log(`GameLoader: found ${htmlFiles.length} HTML files in ${branch}`);
+                    glSave(htmlFiles); callback(htmlFiles);
+                    return;
+                } catch (error) {
+                    lastError = error;
+                }
+            }
+
+            // Last fallback: list HTML files in the repository root, so root-level games
+            // can still appear if the recursive tree endpoint is unavailable.
+            try {
+                const response = await fetch(`${repoApi}/contents/?ref=${encodeURIComponent(window.gameLoaderBranch || 'main')}`, { cache: 'no-store' });
+                if (!response.ok) throw new Error(`GitHub contents API returned HTTP ${response.status}`);
+                const entries = await response.json();
+                if (!Array.isArray(entries)) throw new Error('Unexpected GitHub contents response');
+                const rootHtmlFiles = entries
+                    .filter(item => item.type === 'file' && typeof item.name === 'string' && item.name.toLowerCase().endsWith('.html'))
+                    .map(item => item.path || item.name)
+                    .sort((a, b) => a.localeCompare(b));
+                console.log(`GameLoader: found ${rootHtmlFiles.length} root HTML files using contents fallback`);
+                glSave(rootHtmlFiles); callback(rootHtmlFiles);
+            } catch (error) {
+                console.error('Could not load GameLoader file list:', lastError || error);
+                if(cached){ window.gameLoaderBranch = cached.branch || 'main'; callback(cached.files); } else { callback([]); }
+            }
+        }
+
+        // Add discovered GameLoader HTML files to the same array the search box
+        // and game sections read. The UGS games.js uses top-level `let files`,
+        // so mutating window.files alone would update a different array.
+        function mergeGameloaderFiles(glFiles) {
+            const gameList = getGameFiles();
+            window.files = gameList;
+
+            // Keep UGS as the preferred source for a game already in its list.
+            const seen = new Set(gameList.map(f => String(f).replace(/\.html$/i, '').toLowerCase()));
+            gameList.forEach(f => {
+                if (!window.fileSources[f]) window.fileSources[f] = 'ugs';
+            });
+
+            glFiles.forEach(f => {
+                const key = String(f).replace(/\.html$/i, '').toLowerCase();
+                if (!seen.has(key)) {
+                    gameList.push(f);
+                    window.fileSources[f] = 'gameloader';
+                    seen.add(key);
+                }
+            });
+
+            // Keep both access styles pointing at the same array.
+            window.files = gameList;
+            console.log(`GameLoader: added ${glFiles.length} HTML paths; ${gameList.length} total searchable games`);
+            astroGenerateSections();
+        }
+
+        // Load UGS games first, then automatically merge every HTML file in the
+        // configured GameLoader repository, including files in the root folder.
+        (function(){
+            var s = document.createElement('script');
+            s.src = 'https://cdn.jsdelivr.net/gh/bubbls/ugs-singlefile@main/games.js';
+            s.onload = function(){
+                const gameList = getGameFiles();
+                window.files = gameList;
+                gameList.forEach(f => { if (!window.fileSources[f]) window.fileSources[f] = 'ugs'; });
+                fetchGameloaderFiles(mergeGameloaderFiles);
+            };
+            s.onerror = function(){
+                console.error('Could not load the UGS games.js list; trying GameLoader only.');
+                window.files = Array.isArray(window.files) ? window.files : [];
+                fetchGameloaderFiles(mergeGameloaderFiles);
+            };
+            document.body.appendChild(s);
+        })();
+    </script>
+<style>
+:root{--bg:#06070b;--accent:#5ab0ff;--accent2:#8b7bff;--muted:rgba(255,255,255,.74);--line:rgba(255,255,255,.08);--card:rgba(255,255,255,.035);--ease:cubic-bezier(.2,.7,.2,1)}
+html{scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:rgba(90,176,255,.35) transparent}
+html,body{font-family:Inter,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);background-image:radial-gradient(900px 520px at 10% -8%,rgba(90,176,255,.14),transparent 60%),radial-gradient(760px 520px at 98% 4%,rgba(139,123,255,.10),transparent 60%);background-attachment:fixed;color:var(--muted)}
+.sidebar{left:14px;top:14px;width:54px;height:calc(100vh - 28px);padding:10px 5px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.03);backdrop-filter:blur(14px);box-shadow:none;scrollbar-width:none}
+.sidebar::-webkit-scrollbar{display:none}
+.sidebar-btn{width:40px;height:30px;margin:2px auto;border:none;border-radius:8px;font:700 12px Sora,Inter,sans-serif}
+.sidebar-btn:not(.empty):hover{background:rgba(90,176,255,.12);color:var(--accent);transform:none}
+.main-content{margin:0;padding:14px 32px 80px 92px;max-width:1300px}
+.topbar{position:sticky;top:12px;z-index:50;display:flex;gap:10px;align-items:center;padding:8px;margin-bottom:22px;border:1px solid var(--line);border-radius:16px;background:rgba(10,12,18,.72);backdrop-filter:blur(16px)}
+.searchwrap{position:relative;flex:1}
+.si{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:18px;color:rgba(255,255,255,.4);pointer-events:none}
+.search-input{width:100%;padding:11px 14px 11px 40px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:#fff;font:500 14px Inter,sans-serif;outline:none;transition:border-color .2s,background .2s}
+.search-input:focus{border-color:rgba(90,176,255,.55);background:rgba(90,176,255,.06)}
+.search-results{position:absolute;top:calc(100% + 8px);left:0;right:0;max-height:340px;overflow:auto;padding:6px;border:1px solid var(--line);border-radius:12px;background:#0b0e15;box-shadow:0 24px 60px rgba(0,0,0,.7);z-index:60;flex:none}
+.search-results:empty{display:none}
+.search-item{padding:9px 12px;border-radius:8px;font-weight:600;font-size:14px}
+.pill{padding:10px 16px;border-radius:11px;border:1px solid var(--line);background:var(--card);color:var(--muted);font:600 13px Inter,sans-serif;cursor:pointer;transition:all .18s}
+.pill:hover{border-color:rgba(90,176,255,.5);color:#fff;background:rgba(90,176,255,.1)}
+header{gap:16px;margin-bottom:20px}
+.logo{width:58px;height:58px;border-radius:16px;border:1px solid rgba(90,176,255,.35);box-shadow:0 0 28px rgba(90,176,255,.22)}
+h1{font:800 28px Sora,Inter,sans-serif;letter-spacing:-.5px;background:linear-gradient(90deg,#fff 30%,#9fc9ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+header .extras-btn{margin-left:auto;padding:9px 16px;border-radius:11px;border:1px solid rgba(90,176,255,.4);background:rgba(90,176,255,.1);color:#bfe0ff;font:600 13px Inter,sans-serif}
+.settings-gear{font-size:19px}
+.xp-container{padding:14px 18px;border:1px solid var(--line);border-radius:16px;background:var(--card);gap:14px}
+.xp-pfp{width:52px;height:52px;border:2px solid rgba(90,176,255,.6)}
+.xp-info{font-size:13px;font-weight:600;color:#fff}
+#xpText{color:rgba(255,255,255,.5);font-weight:500}
+.xp-bar{height:8px;border:none;background:rgba(255,255,255,.07)}
+.xp-fill{background:linear-gradient(90deg,var(--accent),var(--accent2));box-shadow:0 0 14px rgba(90,176,255,.5)}
+.featured{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:22px}
+.featured img{width:100%;height:150px;object-fit:cover;border-radius:16px;border:1px solid var(--line);cursor:pointer;transition:transform .25s var(--ease),border-color .25s,box-shadow .25s}
+.featured img:hover{transform:translateY(-3px);border-color:rgba(90,176,255,.5);box-shadow:0 16px 40px rgba(90,176,255,.15)}
+.pinned-section,.recent-section{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:14px 16px;margin-bottom:14px}
+.pinned-header,.recent-header{font:700 14px Sora,Inter,sans-serif;letter-spacing:0;text-transform:none;margin-bottom:10px}
+.recent-header{color:var(--accent)}
+.recent-card,.pinned-card{border-radius:999px;padding:8px 14px;font-weight:600;background:rgba(255,255,255,.04);border-width:1px}
+.letter-section{background:none;border:none;padding:0;margin:30px 0 0}
+.letter-section.empty{display:none}
+.letter-header{display:flex;align-items:center;gap:14px;font:800 26px Sora,Inter,sans-serif;color:#fff;margin-bottom:14px}
+.letter-header::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+.buttons-container{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.game-card{display:flex;align-items:center;gap:4px;padding:5px;border:1px solid var(--line);border-radius:12px;background:var(--card);transition:border-color .2s,transform .2s var(--ease),box-shadow .2s}
+.game-card:hover{border-color:rgba(90,176,255,.45);transform:translateY(-2px);box-shadow:0 10px 28px rgba(90,176,255,.1)}
+.game-card input[type=button]{flex:1;min-width:0;border:none;background:transparent;padding:10px 10px;font:600 14px Inter,sans-serif;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transform:none}
+.game-card input[type=button]:hover{background:transparent;color:#fff;transform:none}
+.game-card .icon-btn,.game-card .pin-btn{width:32px;height:32px;padding:0;border:none;border-radius:8px;background:transparent;color:rgba(255,255,255,.5);font-size:14px;cursor:pointer;opacity:.3;transition:opacity .15s,background .15s}
+.game-card:hover .icon-btn,.game-card:hover .pin-btn,.game-card .pin-btn.pinned{opacity:1}
+.game-card .icon-btn:hover,.game-card .pin-btn:hover{background:rgba(255,255,255,.08)}
+.game-card .pin-btn.pinned{background:rgba(255,200,0,.12)}
+.empty-message{display:none}
+.extras-overlay,.settings-overlay,.ad-overlay{backdrop-filter:blur(8px);background:rgba(3,4,8,.7)}
+.extras-modal,.settings-modal,.ad-modal{background:#0b0e15;border:1px solid var(--line);border-radius:20px;box-shadow:0 30px 80px rgba(0,0,0,.8)}
+.extras-modal-title,.settings-modal h3{font-family:Sora,Inter,sans-serif;color:#fff}
+.extra-card{border-width:1px;border-radius:14px}
+.settings-input{border-width:1px;border-radius:10px}
+.settings-btn{border-radius:10px}
+.settings-save{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#06070b}
+.ad-label{letter-spacing:0;text-transform:none;font-size:11px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:860px){.main-content{padding:12px 14px 70px}.sidebar{display:none}h1{font-size:22px}.logo{width:48px;height:48px}.buttons-container{grid-template-columns:1fr 1fr}}
+@media (max-width:520px){.buttons-container{grid-template-columns:1fr}.pill{padding:10px 12px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.extra-img{width:100%;height:auto;display:block;pointer-events:none}
+.featured{display:none}
+</style>
+<style>
+/* Cool blue theme */
+:root{--bg:#030814;--accent:#4cc2ff;--accent2:#2f6bff;--muted:rgba(214,230,255,.78);--line:rgba(96,165,255,.17);--card:rgba(60,130,255,.06)}
+html,body{background-color:var(--bg);background-image:radial-gradient(1000px 600px at 8% -10%,rgba(47,107,255,.30),transparent 62%),radial-gradient(800px 560px at 100% 0%,rgba(76,194,255,.16),transparent 60%),radial-gradient(900px 600px at 50% 120%,rgba(47,107,255,.16),transparent 60%),radial-gradient(1.5px 1.5px at 20% 30%,rgba(190,225,255,.55),transparent),radial-gradient(1.5px 1.5px at 70% 60%,rgba(190,225,255,.45),transparent),radial-gradient(1px 1px at 40% 80%,rgba(190,225,255,.4),transparent),radial-gradient(1px 1px at 85% 20%,rgba(190,225,255,.5),transparent);background-attachment:fixed}
+.sidebar,.topbar,.xp-container,.pinned-section,.recent-section,.game-card,.extra-card{background-color:rgba(40,100,230,.07);border-color:var(--line);box-shadow:inset 0 1px 0 rgba(150,200,255,.07)}
+.topbar{background:rgba(5,14,36,.78);box-shadow:0 10px 40px rgba(20,70,200,.18),inset 0 1px 0 rgba(150,200,255,.1)}
+.search-input{background:rgba(40,100,230,.08);border-color:var(--line)}
+.search-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(76,194,255,.16),0 0 24px rgba(76,194,255,.18)}
+.search-results,.extras-modal,.settings-modal,.ad-modal{background:#060f24;border-color:rgba(96,165,255,.25)}
+.pill:hover{border-color:var(--accent);background:rgba(76,194,255,.14);box-shadow:0 0 20px rgba(76,194,255,.25)}
+header .extras-btn{background:linear-gradient(135deg,rgba(76,194,255,.22),rgba(47,107,255,.18));border-color:rgba(76,194,255,.55);color:#e3f4ff;box-shadow:0 0 22px rgba(76,194,255,.2)}
+header .extras-btn:hover{box-shadow:0 0 30px rgba(76,194,255,.45)}
+h1{background:linear-gradient(90deg,#fff 20%,#7fd3ff 70%,#4a86ff);-webkit-background-clip:text;background-clip:text}
+.logo{border-color:rgba(76,194,255,.6);box-shadow:0 0 34px rgba(76,194,255,.4)}
+.xp-pfp{border-color:var(--accent);box-shadow:0 0 18px rgba(76,194,255,.4)}
+.xp-bar{background:rgba(60,130,255,.14)}
+.xp-fill{background:linear-gradient(90deg,#2f6bff,#4cc2ff);box-shadow:0 0 18px rgba(76,194,255,.75)}
+.sidebar-btn:not(.empty):hover{background:rgba(76,194,255,.16);color:var(--accent);text-shadow:0 0 10px rgba(76,194,255,.8)}
+.letter-header{color:#eaf6ff;text-shadow:0 0 22px rgba(76,194,255,.6)}
+.letter-header::after{background:linear-gradient(90deg,rgba(76,194,255,.45),transparent)}
+.game-card:hover,.extra-card:hover{border-color:var(--accent);box-shadow:0 0 0 1px rgba(76,194,255,.25),0 12px 34px rgba(47,107,255,.3);background-color:rgba(60,140,255,.12)}
+.game-card input[type=button]:hover{color:var(--accent)}
+.recent-card,.pinned-card{background:rgba(60,130,255,.09);border-color:rgba(96,165,255,.3)}
+.recent-card:hover{box-shadow:0 0 18px rgba(76,194,255,.3)}
+.recent-section{border-left:3px solid var(--accent)}
+.settings-save{background:linear-gradient(90deg,#2f6bff,#4cc2ff);color:#02060f}
+.settings-input{background:#040b1c;border-color:var(--line)}
+.extras-modal-title,.settings-modal h3{text-shadow:0 0 18px rgba(76,194,255,.5)}
+::-webkit-scrollbar-thumb{background:rgba(76,194,255,.4);border-radius:8px}
+</style>
+<style>
+.wheel-modal{background:#060f24;border:1px solid rgba(96,165,255,.25);border-radius:20px;padding:22px;width:820px;max-width:94%;max-height:92vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.8);display:grid;grid-template-columns:minmax(0,340px) 1fr;gap:22px}
+.wheel-stage{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px}
+.wheel-stage canvas{width:100%;max-width:340px;aspect-ratio:1;border-radius:50%;box-shadow:0 0 50px rgba(76,194,255,.3);background:#040b1c}
+.wheel-pointer{position:absolute;top:-6px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-top:24px solid #fff;filter:drop-shadow(0 0 8px rgba(76,194,255,.9));z-index:2}
+.wheel-spin{width:100%;max-width:340px;padding:13px;border:none;border-radius:12px;background:linear-gradient(90deg,#2f6bff,#4cc2ff);color:#02060f;font:800 15px Sora,Inter,sans-serif;cursor:pointer;box-shadow:0 0 26px rgba(76,194,255,.35)}
+.wheel-spin:disabled{opacity:.4;cursor:default;box-shadow:none}
+.wheel-result{min-height:44px;text-align:center;font:700 16px Sora,Inter,sans-serif;color:#fff}
+.wheel-result button{margin-top:8px;padding:9px 16px;border-radius:10px;border:1px solid var(--accent);background:rgba(76,194,255,.14);color:#fff;font-weight:700;cursor:pointer}
+.wheel-side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.wheel-side h3{margin:0;font:800 18px Sora,Inter,sans-serif;color:#fff}
+.wheel-side .search-input{padding-left:14px}
+.wheel-res{display:flex;flex-direction:column;gap:2px;max-height:150px;overflow:auto}
+.wheel-res:empty{display:none}
+.wheel-res div{padding:8px 10px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px}
+.wheel-res div:hover{background:rgba(76,194,255,.14);color:var(--accent)}
+.wheel-actions{display:flex;gap:8px;flex-wrap:wrap}
+.wheel-actions .pill{padding:8px 12px;font-size:12px}
+.wheel-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow:auto}
+.wheel-chip{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(60,130,255,.09);font-size:12px;font-weight:600}
+.wheel-chip button{border:none;background:none;color:rgba(255,255,255,.5);cursor:pointer;font-size:12px;padding:2px 4px}
+.wheel-chip button:hover{color:#fff}
+.wheel-note{font-size:12px;color:rgba(255,255,255,.45)}
+.game-card .wheel-btn.inwheel{opacity:1;background:rgba(76,194,255,.18)}
+@media (max-width:760px){.wheel-modal{grid-template-columns:1fr}.topbar{flex-wrap:wrap}.searchwrap{flex-basis:100%}}
+</style>
+
+<div class="settings-overlay" id="wheelOverlay" onclick="if(event.target===this)closeWheel()">
+  <div class="wheel-modal">
+    <div class="wheel-stage">
+      <div class="wheel-pointer"></div>
+      <canvas id="wheelCanvas" width="680" height="680"></canvas>
+      <button class="wheel-spin" id="wheelSpin" onclick="spinWheel()">Spin</button>
+      <div class="wheel-result" id="wheelResult"></div>
+    </div>
+    <div class="wheel-side">
+      <h3>🎡 Game wheel</h3>
+      <input class="search-input" id="wheelSearch" placeholder="Search a game to add" autocomplete="off">
+      <div class="wheel-res" id="wheelRes"></div>
+      <div class="wheel-actions">
+        <button class="pill" onclick="wheelAddRandom(8)">Add 8 random</button>
+        <button class="pill" onclick="wheelAddPinned()">Add pinned</button>
+        <button class="pill" onclick="saveWheel([])">Clear</button>
+      </div>
+      <div class="wheel-chips" id="wheelChips"></div>
+      <div class="wheel-note" id="wheelNote"></div>
+      <button class="settings-btn settings-close" onclick="closeWheel()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const WHEEL_MAX = 30;
+const WHEEL_COLORS = ['#1d4ed8','#0ea5e9','#2563eb','#38bdf8','#4338ca','#0284c7'];
+let wheelRot = 0, wheelSpinning = false, wheelPick = null;
+function gname(f){ return String(f).replace(/^cl/i,'').replace(/\.html$/i,''); }
+function getWheel(){ try{ return JSON.parse(localStorage.getItem('astro_wheel')||'[]'); }catch(e){ return []; } }
+function saveWheel(a){
+  if(wheelSpinning) return;
+  localStorage.setItem('astro_wheel', JSON.stringify(a.slice(0, WHEEL_MAX)));
+  wheelPick = null; document.getElementById('wheelResult').textContent = '';
+  renderWheel(); refreshWheelBtns();
+}
+function toggleWheel(f){
+  const w = getWheel();
+  saveWheel(w.includes(f) ? w.filter(x => x !== f) : w.concat(f));
+}
+function refreshWheelBtns(){
+  const w = getWheel();
+  document.querySelectorAll('.wheel-btn[data-file]').forEach(b => {
+    const on = w.includes(b.dataset.file);
+    b.classList.toggle('inwheel', on);
+    b.title = on ? 'Remove from wheel' : 'Add to wheel';
+  });
+}
+function randomGame(){
+  const list = getGameFiles();
+  if(!list.length){ alert('Games are still loading. Try again in a second.'); return; }
+  launchGame(list[Math.floor(Math.random() * list.length)]);
+}
+function openWheel(){ document.getElementById('wheelOverlay').classList.add('open'); renderWheel(); }
+function closeWheel(){ if(!wheelSpinning) document.getElementById('wheelOverlay').classList.remove('open'); }
+function wheelAddRandom(n){
+  const w = getWheel();
+  const pool = getGameFiles().filter(f => !w.includes(f));
+  for(let i = pool.length - 1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  saveWheel(w.concat(pool.slice(0, n)));
+}
+function wheelAddPinned(){
+  const w = getWheel();
+  saveWheel(w.concat(getPinnedGames().filter(f => !w.includes(f))));
+}
+document.getElementById('wheelSearch').addEventListener('input', e => {
+  const q = e.target.value.toLowerCase(), res = document.getElementById('wheelRes'), w = getWheel();
+  res.innerHTML = '';
+  if(!q) return;
+  getGameFiles().filter(f => gname(f).toLowerCase().includes(q) && !w.includes(f)).slice(0, 8).forEach(f => {
+    const d = document.createElement('div');
+    d.textContent = gname(f);
+    d.onclick = () => { saveWheel(getWheel().concat(f)); e.target.value = ''; res.innerHTML = ''; };
+    res.appendChild(d);
+  });
+});
+function renderWheel(){
+  const w = getWheel(), chips = document.getElementById('wheelChips');
+  chips.innerHTML = '';
+  w.forEach(f => {
+    const c = document.createElement('span'); c.className = 'wheel-chip';
+    const t = document.createElement('span'); t.textContent = gname(f);
+    const x = document.createElement('button'); x.textContent = '✕'; x.title = 'Remove';
+    x.onclick = () => toggleWheel(f);
+    c.append(t, x); chips.appendChild(c);
+  });
+  document.getElementById('wheelNote').textContent = w.length < 2 ? 'Add at least 2 games to spin.' : w.length + ' / ' + WHEEL_MAX + ' games on the wheel.';
+  document.getElementById('wheelSpin').disabled = w.length < 2 || wheelSpinning;
+  drawWheel();
+}
+function drawWheel(){
+  const cv = document.getElementById('wheelCanvas'), ctx = cv.getContext('2d'), S = cv.width, R = S/2, w = getWheel();
+  ctx.clearRect(0, 0, S, S);
+  ctx.save(); ctx.translate(R, R);
+  if(!w.length){
+    ctx.fillStyle = 'rgba(214,230,255,.55)'; ctx.font = '600 26px Inter,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Add games to start', 0, 8); ctx.restore(); return;
+  }
+  const seg = Math.PI * 2 / w.length;
+  ctx.rotate(wheelRot);
+  w.forEach((f, i) => {
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R - 4, i*seg, (i+1)*seg); ctx.closePath();
+    ctx.fillStyle = WHEEL_COLORS[i % WHEEL_COLORS.length]; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.save(); ctx.rotate(i*seg + seg/2); ctx.textAlign = 'right'; ctx.fillStyle = '#fff';
+    ctx.font = '700 ' + Math.max(16, Math.min(28, 400 / w.length)) + 'px Inter,sans-serif';
+    let n = gname(f); if(n.length > 16) n = n.slice(0, 15) + '…';
+    ctx.fillText(n, R - 28, 8); ctx.restore();
+  });
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(R, R, 34, 0, Math.PI*2); ctx.fillStyle = '#060f24'; ctx.fill();
+  ctx.strokeStyle = '#4cc2ff'; ctx.lineWidth = 4; ctx.stroke();
+}
+function spinWheel(){
+  const w = getWheel();
+  if(w.length < 2 || wheelSpinning) return;
+  wheelSpinning = true; wheelPick = null;
+  document.getElementById('wheelResult').textContent = '';
+  document.getElementById('wheelSpin').disabled = true;
+  const seg = Math.PI * 2 / w.length, idx = Math.floor(Math.random() * w.length);
+  const jitter = (Math.random() - .5) * seg * .7;
+  const finalRot = -Math.PI/2 - ((idx + .5) * seg + jitter);
+  const start = wheelRot, TAU = Math.PI * 2;
+  const delta = (((finalRot - start) % TAU) + TAU) % TAU + TAU * (5 + Math.floor(Math.random() * 3));
+  const dur = 4800, t0 = performance.now();
+  (function frame(now){
+    const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 4);
+    wheelRot = start + delta * e; drawWheel();
+    if(p < 1) return requestAnimationFrame(frame);
+    wheelSpinning = false; wheelRot = wheelRot % TAU; wheelPick = w[idx];
+    const r = document.getElementById('wheelResult');
+    r.textContent = '';
+    const name = document.createElement('div'); name.textContent = gname(wheelPick);
+    const b = document.createElement('button'); b.textContent = 'Play ' + gname(wheelPick);
+    b.onclick = () => launchGame(wheelPick);
+    r.append(name, b); renderWheel();
+  })(t0);
+}
+</script>
+<!-- ================= STATS, ACHIEVEMENTS, GAME OF THE DAY, THEMES ================= -->
+<style id="addon-style">
+.stats-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.stat{padding:10px 16px;border-radius:12px;border:1px solid rgba(96,165,255,.25);background:rgba(60,130,255,.08);font-weight:700;font-size:13px;color:#fff}
+.theme-dots{display:flex;gap:8px;margin-left:auto}
+.theme-dot{width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.theme-dot.on{border-color:#fff}
+.gotd{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;margin-bottom:14px;border-radius:16px;border:1px solid rgba(76,194,255,.55);background:linear-gradient(135deg,rgba(76,194,255,.2),rgba(47,107,255,.1))}
+.gotd small{display:block;font-size:12px;font-weight:700;color:#7fd3ff}
+.gotd b{font:800 20px Sora,Inter,sans-serif;color:#fff}
+.ach-modal{background:#060f24;border:1px solid rgba(96,165,255,.25);border-radius:20px;padding:22px;width:720px;max-width:94%;max-height:86vh;overflow:auto}
+.ach-modal h3{margin:0 0 14px;color:#fff}
+.ach-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-bottom:14px}
+.ach{padding:12px;border-radius:12px;border:1px solid rgba(96,165,255,.2);font-size:13px;font-weight:700;opacity:.4}
+.ach.done{opacity:1;color:#fff;background:rgba(76,194,255,.16);border-color:#4cc2ff}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:100000;padding:14px 22px;border-radius:14px;background:#060f24;border:1px solid #4cc2ff;color:#fff;font-weight:800;box-shadow:0 0 30px rgba(76,194,255,.5)}
+</style>
+
+<div class="settings-overlay" id="achOverlay" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="ach-modal">
+    <h3 id="achTitle">🏆 Achievements</h3>
+    <div class="ach-grid" id="achGrid"></div>
+    <button class="settings-btn settings-close" onclick="document.getElementById('achOverlay').classList.remove('open')">Close</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+
+  /* ---------- saved stats ---------- */
+  function load(){
+    let s = {};
+    try{ s = JSON.parse(localStorage.getItem('astro_stats')) || {}; }catch(e){}
+    return Object.assign({ plays:0, done:[], day:'', streak:0, secs:0, tick:0 }, s);
+  }
+  const save = s => localStorage.setItem('astro_stats', JSON.stringify(s));
+  const dayKey = d => d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate();
+
+  /* ---------- achievements ---------- */
+  const LIST = [
+    { id:'first',    name:'Playing the 1st game' },
+    { id:'messages', name:'Opening Messages' },
+    { id:'mp3',      name:'Turn It Up' },
+    { id:'gnmath',   name:'THIS HAS GN MATH????' },
+    { id:'forums',   name:'Opening the forums' }
+  ];
+  for(let n = 50; n <= 2000; n += 50) LIST.push({ id:'g'+n, name:n.toLocaleString('en-US') + ' games played', need:n });
+
+  const queue = []; let showing = false;
+  function nextToast(){
+    if(showing || document.hidden || !queue.length) return;
+    showing = true;
+    const t = document.createElement('div');
+    t.className = 'toast'; t.textContent = '🏆 ' + queue.shift();
+    document.body.appendChild(t);
+    setTimeout(() => { t.remove(); showing = false; nextToast(); }, 3000);
+  }
+  // Popups wait until you come back to this tab, so you don't miss them.
+  document.addEventListener('visibilitychange', nextToast);
+
+  function unlock(s, id){
+    if(s.done.includes(id)) return;
+    s.done.push(id);
+    queue.push(LIST.find(a => a.id === id).name);
+  }
+  function award(id){ const s = load(); unlock(s, id); save(s); draw(); nextToast(); }
+
+  /* ---------- streak and time open today ---------- */
+  function tick(){
+    const s = load(), now = Date.now(), today = dayKey(new Date());
+    if(s.day !== today){
+      const y = new Date(); y.setDate(y.getDate() - 1);
+      s.streak = s.day === dayKey(y) ? s.streak + 1 : 1;
+      s.day = today; s.secs = 0; s.tick = now;
+    }
+    // The cap stops time from counting while the computer is asleep.
+    const gap = now - s.tick;
+    if(gap >= 1000){ if(gap < 70000) s.secs += gap / 1000; s.tick = now; }
+    save(s); draw();
+  }
+
+  /* ---------- top bar ---------- */
+  const bar = document.createElement('div');
+  bar.className = 'stats-bar';
+  bar.innerHTML = '<span class="stat" id="stStreak"></span><span class="stat" id="stTime"></span>' +
+    '<span class="stat" id="stPlays"></span><button class="pill" id="stAch"></button><div class="theme-dots" id="themeDots"></div>';
+  const gotd = document.createElement('div');
+  gotd.className = 'gotd';
+  gotd.innerHTML = '<div><small>⭐ GAME OF THE DAY</small><b id="gotdName">Loading…</b></div><button class="pill" id="gotdPlay" disabled>Play</button>';
+  document.querySelector('.xp-container').after(bar, gotd);
+
+  function draw(){
+    const s = load(), m = Math.floor(s.secs / 60);
+    $('stStreak').textContent = '🔥 ' + s.streak + ' day streak';
+    $('stTime').textContent = '⏱ ' + (m >= 60 ? Math.floor(m/60) + 'h ' : '') + (m % 60) + 'm today';
+    $('stPlays').textContent = '🎮 ' + s.plays.toLocaleString('en-US') + ' games played';
+    $('stAch').textContent = '🏆 ' + s.done.length + ' / ' + LIST.length;
+  }
+
+  $('stAch').onclick = () => {
+    const s = load(), grid = $('achGrid');
+    grid.textContent = '';
+    $('achTitle').textContent = '🏆 Achievements (' + s.done.length + ' / ' + LIST.length + ')';
+    LIST.forEach((a, i) => {
+      const got = s.done.includes(a.id), d = document.createElement('div');
+      d.className = 'ach' + (got ? ' done' : '');
+      d.textContent = (got ? '✅ ' : '🔒 ') + (i+1) + '. ' + a.name;
+      grid.appendChild(d);
+    });
+    $('achOverlay').classList.add('open');
+  };
+
+  /* ---------- hook into the site ---------- */
+  const oldLaunch = launchGame;
+  launchGame = function(file){
+    oldLaunch(file);
+    const s = load();
+    s.plays++;
+    unlock(s, 'first');
+    LIST.filter(a => a.need && s.plays >= a.need).forEach(a => unlock(s, a.id));
+    save(s); draw(); nextToast();
+  };
+  $('messagesCard').addEventListener('click', () => award('messages'));
+  $('mp3Card').addEventListener('click', () => award('mp3'));
+  $('veeForumCard').addEventListener('click', () => award('forums'));
+  const oldGn = openCustomFile;
+  openCustomFile = function(){ oldGn(); award('gnmath'); };
+
+  /* ---------- game of the day ---------- */
+  function pickDaily(){
+    const list = getGameFiles().slice().sort();
+    if(!list.length) return;
+    let h = 0;
+    for(const c of dayKey(new Date())) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const file = list[h % list.length];
+    const isGL = (window.fileSources || {})[file] === 'gameloader';
+    $('gotdName').textContent = (isGL ? file : file.replace(/^cl/i,'')).replace(/\.html$/i,'');
+    $('gotdPlay').disabled = false;
+    $('gotdPlay').onclick = () => launchGame(file);
+  }
+  const oldSections = astroGenerateSections;
+  astroGenerateSections = function(){ oldSections(); pickDaily(); };
+
+  /* ---------- theme picker ---------- */
+  const THEMES = { Blue:210, Purple:270, Pink:325, Red:355, Orange:28, Green:140 };
+  const sheets = [...document.querySelectorAll('style')].map(el => ({ el, css: el.textContent }));
+  const wheelBase = WHEEL_COLORS.slice();
+
+  // Turns only the blue colors into the new hue. Gold pins and greens stay as they are.
+  function shift(r, g, b, delta){
+    const max = Math.max(r,g,b), min = Math.min(r,g,b), d = max - min;
+    if(!d) return [r,g,b];
+    let h = max === r ? (g-b)/d : max === g ? (b-r)/d + 2 : (r-g)/d + 4;
+    h = (h * 60 + 360) % 360;
+    if(h < 185 || h > 265) return [r,g,b];
+    h = (h + delta + 360) % 360;
+    const x = d * (1 - Math.abs((h/60) % 2 - 1));
+    const rgb = [[d,x,0],[x,d,0],[0,d,x],[0,x,d],[x,0,d],[d,0,x]][Math.floor(h/60)];
+    return rgb.map(v => Math.round(v + min));
+  }
+  function recolor(css, delta){
+    return css
+      .replace(/#([0-9a-f]{6})\b/gi, (m, hex) => {
+        const n = parseInt(hex, 16);
+        return '#' + shift(n>>16, n>>8&255, n&255, delta).map(v => v.toString(16).padStart(2,'0')).join('');
+      })
+      .replace(/(rgba?\()\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/g, (m, fn, r, g, b) => fn + shift(+r, +g, +b, delta).join(','));
+  }
+  function applyHue(hue, name){
+    const delta = hue - 210;
+    sheets.forEach(s => s.el.textContent = recolor(s.css, delta));
+    wheelBase.forEach((c, i) => WHEEL_COLORS[i] = recolor(c, delta));
+    localStorage.setItem('astro_theme', name);
+    localStorage.setItem('astro_hue', hue);
+    document.querySelectorAll('.theme-dot').forEach(b => b.classList.toggle('on', b.title === name));
+  }
+  function setTheme(name){
+    if(!(name in THEMES)) name = 'Blue';
+    applyHue(THEMES[name], name);
+  }
+  window.astroApplyHue = h => applyHue(h, 'Custom');
+  Object.keys(THEMES).forEach(name => {
+    const b = document.createElement('button');
+    b.className = 'theme-dot'; b.title = name;
+    b.style.background = 'hsl(' + THEMES[name] + ',90%,60%)';
+    b.onclick = () => setTheme(name);
+    $('themeDots').appendChild(b);
+  });
+
+  const savedTheme = localStorage.getItem('astro_theme') || 'Blue', savedHue = parseFloat(localStorage.getItem('astro_hue'));
+  if(savedTheme === 'Custom' && !isNaN(savedHue)) applyHue(savedHue, 'Custom'); else setTheme(savedTheme);
+  tick();
+  setInterval(tick, 1000);
+  pickDaily();
+})();
+</script>
+<!-- ================= QUESTS, FAVORITES, FONTS, STREAK TITLES, PROFILE CARD ================= -->
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;800&family=Pacifico&family=Russo+One&family=Fredoka:wght@500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+body,body input,body button,body h1,body h3,body .letter-header,body .pinned-header,body .recent-header,body .gotd b{font-family:var(--themefont,Inter,sans-serif)!important}
+.box{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:14px 16px;margin-bottom:14px}
+.box summary{cursor:pointer;font-weight:800;color:var(--accent)}
+.quest{display:flex;justify-content:space-between;gap:10px;padding:8px 0;font-size:13px;font-weight:600}
+.quest.done{color:var(--accent)}
+.fav-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fav-list button{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-weight:600;cursor:pointer}
+.fav-btn{width:32px;height:32px;border:none;border-radius:8px;background:transparent;cursor:pointer;opacity:.3;filter:grayscale(1)}
+.fav-btn.on{opacity:1;filter:none}
+body:not(.favs-on) .fav-btn,body:not(.favs-on) #favBox{display:none}
+.prof{width:340px;max-width:92%;max-height:90vh;overflow:auto;text-align:center;padding:26px;border-radius:22px;background:#08090f;border:2px solid var(--accent);color:#fff;box-shadow:0 0 50px var(--line)}
+.prof.spin{animation:profspin 1.8s cubic-bezier(.15,.7,.2,1)}
+@keyframes profspin{from{transform:perspective(900px) rotateY(0) scale(.3)}to{transform:perspective(900px) rotateY(1440deg) scale(1)}}
+@media (prefers-reduced-motion:reduce){.prof.spin{animation:none}}
+.prof img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:3px solid var(--accent)}
+.prof input{width:100%;margin:12px 0 4px;padding:8px;text-align:center;border-radius:10px;border:1px solid var(--line);background:var(--card);color:#fff;font-weight:800;font-size:18px}
+.prof-title{font-weight:800;color:var(--accent);margin-bottom:12px}
+.prof-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;font-size:13px;font-weight:700}
+.prof-grid div{padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+</style>
+
+<div class="settings-overlay" id="profOverlay" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="prof" id="profCard">
+    <img id="profPfp" alt="">
+    <input id="profName" maxlength="20" placeholder="Type your name">
+    <div class="prof-title" id="profTitle"></div>
+    <div class="prof-grid" id="profGrid"></div>
+    <button class="settings-btn settings-save" style="width:100%" onclick="document.getElementById('profOverlay').classList.remove('open')">Let's play</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const read = (key, fallback) => { try{ return JSON.parse(localStorage.getItem(key)) || fallback; }catch(e){ return fallback; } };
+  const write = (key, v) => localStorage.setItem(key, JSON.stringify(v));
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate(); };
+  const stats = () => read('astro_stats', { plays:0, done:[], streak:1, secs:0 });
+  const label = f => ((window.fileSources || {})[f] === 'gameloader' ? f : f.replace(/^cl/i,'')).replace(/\.html$/i,'');
+
+  /* ---------- streak medals and titles ---------- */
+  const TITLES = [[30,'👑','Legend'],[14,'🏅','Veteran'],[7,'🥇','Dedicated'],[3,'🥈','Regular'],[0,'🥉','Rookie']];
+  const title = () => TITLES.find(t => stats().streak >= t[0]);
+  const myName = () => localStorage.getItem('astro_name') || 'Player';
+
+  /* ---------- daily quests ---------- */
+  const QUESTS = [
+    { id:'three', name:'Play 3 different games', xp:100, goal:3,  now:q => q.games.length },
+    { id:'wheel', name:'Spin the game wheel',    xp:50,  goal:1,  now:q => q.spun },
+    { id:'time',  name:'Keep the site open for 10 minutes', xp:100, goal:10, now:() => Math.floor(stats().secs / 60) }
+  ];
+  function quests(){
+    const q = read('astro_quests', {});
+    return q.day === today() ? q : { day:today(), games:[], spun:0, claimed:[] };
+  }
+
+  /* ---------- page sections ---------- */
+  const nameChip = document.createElement('button');
+  nameChip.className = 'pill';
+  document.querySelector('.stats-bar').prepend(nameChip);
+
+  const qBox = document.createElement('details');
+  qBox.className = 'box'; qBox.open = true;
+  qBox.innerHTML = '<summary>📜 Daily Quests</summary><div id="questList"></div>';
+  const fBox = document.createElement('details');
+  fBox.className = 'box'; fBox.id = 'favBox';
+  fBox.innerHTML = '<summary id="favSum"></summary><div class="fav-list" id="favList"></div>';
+  document.querySelector('.gotd').after(qBox, fBox);
+
+  function refresh(){
+    const q = quests();
+    QUESTS.forEach(x => {
+      if(x.now(q) >= x.goal && !q.claimed.includes(x.id)){
+        q.claimed.push(x.id);
+        write('astro_quests', q);
+        addXP(x.xp);
+      }
+    });
+    write('astro_quests', q);
+    const list = $('questList');
+    list.textContent = '';
+    QUESTS.forEach(x => {
+      const done = q.claimed.includes(x.id), row = document.createElement('div');
+      row.className = 'quest' + (done ? ' done' : '');
+      const a = document.createElement('span'), b = document.createElement('span');
+      a.textContent = (done ? '✅ ' : '⬜ ') + x.name;
+      b.textContent = (done ? x.goal : Math.min(x.now(q), x.goal)) + '/' + x.goal + '  +' + x.xp + ' XP';
+      row.append(a, b); list.appendChild(row);
+    });
+    nameChip.textContent = title()[1] + ' ' + myName() + ' · ' + title()[2];
+  }
+
+  /* ---------- favorites folder ---------- */
+  const favs = () => read('astro_favs', []);
+  function toggleFav(f){
+    const a = favs();
+    write('astro_favs', a.includes(f) ? a.filter(x => x !== f) : a.concat(f));
+    drawFavs();
+  }
+  function drawFavs(){
+    const a = favs(), list = $('favList');
+    $('favSum').textContent = '📁 Favorites (' + a.length + ')';
+    list.textContent = a.length ? '' : 'Tap ⭐ on any game to add it here.';
+    a.forEach(f => {
+      const play = document.createElement('button'), x = document.createElement('button');
+      play.textContent = '▶ ' + label(f); play.onclick = () => launchGame(f);
+      x.textContent = '✕'; x.title = 'Remove ' + label(f); x.onclick = () => toggleFav(f);
+      list.append(play, x);
+    });
+    document.querySelectorAll('.fav-btn').forEach(b => b.classList.toggle('on', a.includes(b.dataset.file)));
+  }
+  function addStars(){
+    document.querySelectorAll('.game-card').forEach(card => {
+      if(card.querySelector('.fav-btn')) return;
+      const file = card.querySelector('.pin-btn').dataset.file;
+      const b = document.createElement('button');
+      b.className = 'fav-btn'; b.textContent = '⭐'; b.title = 'Favorite'; b.dataset.file = file;
+      b.onclick = () => toggleFav(file);
+      card.appendChild(b);
+    });
+    drawFavs();
+  }
+  const oldSections = astroGenerateSections;
+  astroGenerateSections = function(){ oldSections(); addStars(); };
+
+  /* ---------- quest tracking ---------- */
+  const oldLaunch = launchGame;
+  launchGame = function(file){
+    oldLaunch(file);
+    const q = quests();
+    if(!q.games.includes(file)) q.games.push(file);
+    write('astro_quests', q); refresh();
+  };
+  const oldSpin = spinWheel;
+  spinWheel = function(){
+    oldSpin();
+    if(wheelSpinning){ const q = quests(); q.spun = 1; write('astro_quests', q); refresh(); }
+  };
+
+  /* ---------- theme fonts ---------- */
+  const FONTS = { Blue:'Inter', Purple:'Orbitron', Pink:'Pacifico', Red:'Russo One', Orange:'Fredoka', Green:'Share Tech Mono' };
+  const setFont = name => {
+    const fam = (localStorage.getItem('astro_font') || FONTS[name] || 'Inter').replace(/["\\]/g, '');
+    document.documentElement.style.setProperty('--themefont', '"' + fam + '", sans-serif');
+  };
+  window.astroRefreshFont = () => setFont(localStorage.getItem('astro_theme') || 'Blue');
+  document.querySelectorAll('.theme-dot').forEach(b => b.addEventListener('click', () => setFont(b.title)));
+  setFont(localStorage.getItem('astro_theme') || 'Blue');
+
+  /* ---------- spinning profile card ---------- */
+  function showProfile(){
+    const s = stats(), t = title();
+    $('profPfp').src = $('levelPfp').src;
+    $('profName').value = localStorage.getItem('astro_name') || '';
+    $('profTitle').textContent = t[1] + ' ' + t[2];
+    const grid = $('profGrid');
+    grid.textContent = '';
+    ['⭐ Level ' + level, '🔥 ' + s.streak + ' day streak', '🎮 ' + s.plays + ' played',
+     '🏆 ' + s.done.length + ' trophies', '⏱ ' + Math.floor(s.secs/60) + 'm today']
+    .concat(document.body.classList.contains('favs-on') ? ['📁 ' + favs().length + ' favorites'] : [])
+    .forEach(text => { const d = document.createElement('div'); d.textContent = text; grid.appendChild(d); });
+    const card = $('profCard');
+    card.classList.remove('spin'); void card.offsetWidth; card.classList.add('spin');
+    $('profOverlay').classList.add('open');
+  }
+  $('profName').addEventListener('input', e => { localStorage.setItem('astro_name', e.target.value.trim()); refresh(); });
+  nameChip.onclick = showProfile;
+
+  // Show it after the ad is closed. If no ad shows up within 4 seconds, show it anyway.
+  const ad = $('adOverlay');
+  let adSeen = false;
+  new MutationObserver(() => {
+    if(ad.style.display === 'flex') adSeen = true;
+    else if(adSeen){ adSeen = false; showProfile(); }
+  }).observe(ad, { attributes:true, attributeFilter:['style'] });
+  setTimeout(() => { if(!adSeen && ad.style.display === 'none') showProfile(); }, 4000);
+
+  /* ---------- Settings > Advanced ---------- */
+  const adv = document.createElement('div');
+  adv.innerHTML = '<div class="settings-label">Advanced</div><label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer"><input type="checkbox" id="advFavs"> Favorites folder (save more than 3 games)</label>';
+  document.querySelector('#settingsOverlay .settings-row').before(adv);
+  const favSwitch = $('advFavs');
+  favSwitch.checked = localStorage.getItem('astro_adv_favs') === '1';
+  const applyFavSwitch = () => document.body.classList.toggle('favs-on', favSwitch.checked);
+  favSwitch.addEventListener('change', () => {
+    localStorage.setItem('astro_adv_favs', favSwitch.checked ? '1' : '0');
+    applyFavSwitch();
+  });
+  applyFavSwitch();
+
+  addStars();
+  refresh();
+  setInterval(refresh, 5000);
+})();
+</script>
+<!-- ================= WHEEL GAMBLE (XP only) ================= -->
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const box = document.createElement('div');
+  box.innerHTML = '<label style="display:flex;gap:8px;align-items:center;font-weight:700;font-size:13px;cursor:pointer;color:#fff"><input type="checkbox" id="gambleOn"> 🎲 Gamble XP</label>' +
+    '<div id="gambleArea" style="display:none;margin-top:8px"><select id="gamblePick" class="settings-input"></select><div class="wheel-note" id="gambleOdds" style="margin-top:6px"></div></div>';
+  $('wheelChips').after(box);
+  const on = $('gambleOn'), pick = $('gamblePick');
+  const prize = () => getWheel().length * 25;   // bigger wheel = harder to guess = bigger prize
+  let bet = null;
+
+  function loseXP(amount){
+    xp -= amount;
+    while(xp < 0 && level > 0){ level--; xp += xpNeeded(level); }
+    if(xp < 0) xp = 0;
+    localStorage.setItem('astro_level', level);
+    localStorage.setItem('astro_xp', xp);
+    addXP(0);   // redraws the XP bar and updates AstroTalk
+  }
+
+  function draw(){
+    const w = getWheel(), chosen = pick.value;
+    pick.textContent = '';
+    pick.add(new Option('Pick the game you think will win', ''));
+    w.forEach(f => pick.add(new Option(gname(f), f)));
+    pick.value = w.includes(chosen) ? chosen : '';
+    $('gambleArea').style.display = on.checked ? 'block' : 'none';
+    $('gambleOdds').textContent = w.length < 2 ? '' :
+      '1 in ' + w.length + ' chance. Right: +' + prize() + ' XP. Wrong: −' + Math.floor(prize()/2) + ' XP.';
+    pick.disabled = on.disabled = wheelSpinning;
+    $('wheelSpin').disabled = wheelSpinning || w.length < 2 || (on.checked && !pick.value);
+  }
+
+  const oldRender = renderWheel;
+  renderWheel = function(){
+    oldRender();
+    if(bet && !wheelSpinning && wheelPick){
+      const won = wheelPick === bet.file, amount = won ? bet.prize : Math.floor(bet.prize / 2);
+      bet = null;
+      if(won) addXP(amount); else loseXP(amount);
+      const msg = document.createElement('div');
+      msg.textContent = won ? '🎉 You guessed it! +' + amount + ' XP' : '❌ Wrong guess. −' + amount + ' XP';
+      msg.style.color = won ? '#6dff9c' : '#ff7b7b';
+      $('wheelResult').prepend(msg);
+    }
+    draw();
+  };
+
+  const oldSpin = spinWheel;
+  spinWheel = function(){
+    if(wheelSpinning) return;
+    if(on.checked){
+      if(!getWheel().includes(pick.value)) return;
+      bet = { file:pick.value, prize:prize() };
+    }
+    oldSpin();
+    pick.disabled = on.disabled = wheelSpinning;
+  };
+
+  on.addEventListener('change', draw);
+  pick.addEventListener('change', draw);
+  draw();
+})();
+</script>
+<!-- ================= APPEARANCE: COLOR WHEEL, BACKGROUND IMAGE, FONTS ================= -->
+<style>
+#settingsOverlay .settings-modal{max-height:90vh;overflow:auto}
+.ap-wheel{position:relative;width:150px;height:150px;border-radius:50%;margin:8px auto;cursor:crosshair;touch-action:none;
+  background:conic-gradient(from 0deg,hsl(0,90%,60%),hsl(60,90%,60%),hsl(120,90%,60%),hsl(180,90%,60%),hsl(240,90%,60%),hsl(300,90%,60%),hsl(360,90%,60%));
+  -webkit-mask:radial-gradient(circle,transparent 42%,#000 43%);mask:radial-gradient(circle,transparent 42%,#000 43%)}
+.ap-wrap{position:relative;width:150px;margin:0 auto}
+.ap-marker{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.5);pointer-events:none}
+.ap-center{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;border:2px solid rgba(255,255,255,.4);pointer-events:none;top:calc(50% + 4px)}
+.ap-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.ap-row .settings-input{flex:1;min-width:120px}
+.ap-mini{padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--muted);font-weight:700;font-size:12px;cursor:pointer}
+.ap-note{font-size:12px;color:rgba(255,255,255,.5);margin-top:6px}
+</style>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const sec = document.createElement('div');
+  sec.innerHTML =
+    '<div class="settings-label">🎨 Theme color</div>' +
+    '<div class="ap-wrap"><div class="ap-wheel" id="apWheel"></div><div class="ap-marker" id="apMarker"></div><div class="ap-center" id="apCenter"></div></div>' +
+    '<div class="ap-note" style="text-align:center">Drag around the ring to pick any color.</div>' +
+    '<div class="settings-label">🖼 Background image</div>' +
+    '<div class="ap-row"><input class="settings-input" id="apBgUrl" placeholder="Paste an image link (https://...)"><button class="ap-mini" id="apBgSet">Set</button></div>' +
+    '<div class="ap-row"><button class="ap-mini" id="apBgFile">Upload a picture</button><button class="ap-mini" id="apBgClear">Remove</button><input type="file" id="apBgInput" accept="image/*" style="display:none"></div>' +
+    '<div class="ap-row" style="align-items:center"><span class="ap-note" style="margin:0">Darken</span><input type="range" id="apDim" min="0" max="90" style="flex:1"></div>' +
+    '<div class="ap-note" id="apBgMsg"></div>' +
+    '<div class="settings-label">🔤 Font</div>' +
+    '<select class="settings-input" id="apFont"></select>' +
+    '<div class="ap-row"><input class="settings-input" id="apFontCustom" placeholder="Or type any Google Font name"><button class="ap-mini" id="apFontSet">Use</button></div>' +
+    '<div class="ap-note" id="apFontMsg"></div>';
+  document.querySelector('#settingsOverlay h3').after(sec);
+
+  /* ---------- color wheel ---------- */
+  const wheel = $('apWheel'), marker = $('apMarker'), center = $('apCenter');
+  function placeMarker(h){
+    const r = 75 * 0.715, a = h * Math.PI / 180;      // sits in the middle of the ring
+    marker.style.left = (75 + r * Math.sin(a)) + 'px';
+    marker.style.top  = (75 - r * Math.cos(a)) + 'px';
+    marker.style.background = center.style.background = 'hsl(' + h + ',90%,60%)';
+  }
+  let pending = null;
+  function pickHue(e){
+    const box = wheel.getBoundingClientRect();
+    const dx = e.clientX - (box.left + box.width / 2), dy = e.clientY - (box.top + box.height / 2);
+    const h = Math.round((Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360);
+    placeMarker(h);
+    if(pending === null) pending = requestAnimationFrame(() => { pending = null; window.astroApplyHue(h); });
+  }
+  let dragging = false;
+  wheel.addEventListener('pointerdown', e => { dragging = true; wheel.setPointerCapture(e.pointerId); pickHue(e); });
+  wheel.addEventListener('pointermove', e => { if(dragging) pickHue(e); });
+  wheel.addEventListener('pointerup', () => dragging = false);
+  const savedHue = parseFloat(localStorage.getItem('astro_hue'));
+  placeMarker(isNaN(savedHue) ? 210 : savedHue);
+  document.querySelectorAll('.theme-dot').forEach(b => b.addEventListener('click', () => {
+    placeMarker({Blue:210,Purple:270,Pink:325,Red:355,Orange:28,Green:140}[b.title]);
+  }));
+
+  /* ---------- background image ---------- */
+  let bgStyle = document.createElement('style');
+  document.head.appendChild(bgStyle);
+  const msg = t => $('apBgMsg').textContent = t;
+  function applyBg(){
+    const src = localStorage.getItem('astro_bg') || '';
+    const dim = (parseInt(localStorage.getItem('astro_bgdim')) || 45) / 100;
+    $('apDim').value = Math.round(dim * 100);
+    if(!src){ bgStyle.textContent = ''; return; }
+    const safe = src.replace(/["\\\n\r]/g, '');
+    bgStyle.textContent = 'html,body{background-image:linear-gradient(rgba(3,8,20,' + dim + '),rgba(3,8,20,' + dim + ')),url("' + safe + '")!important;' +
+      'background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;background-attachment:fixed!important}';
+  }
+  function saveBg(src){
+    try{ localStorage.setItem('astro_bg', src); }
+    catch(e){ msg('That picture is too big to save. Try a smaller one, or paste a link instead.'); return false; }
+    applyBg(); return true;
+  }
+  $('apBgSet').onclick = () => {
+    const u = $('apBgUrl').value.trim();
+    if(!/^https?:\/\//i.test(u)){ msg('Paste a link that starts with https://'); return; }
+    if(saveBg(u)) msg('Background set.');
+  };
+  $('apBgFile').onclick = () => $('apBgInput').click();
+  $('apBgInput').onchange = e => {
+    const f = e.target.files[0]; if(!f) return;
+    const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      if(saveBg(cv.toDataURL('image/jpeg', 0.8))) msg('Background set.');
+    };
+    img.onerror = () => msg('Could not read that file.');
+    img.src = url; e.target.value = '';
+  };
+  $('apBgClear').onclick = () => { localStorage.removeItem('astro_bg'); applyBg(); $('apBgUrl').value = ''; msg('Background removed.'); };
+  $('apDim').oninput = e => { localStorage.setItem('astro_bgdim', e.target.value); applyBg(); };
+  applyBg();
+
+  /* ---------- fonts ---------- */
+  const SYSTEM = ['Arial','Verdana','Trebuchet MS','Georgia','Times New Roman','Courier New','Comic Sans MS'];
+  const WEB = ['Inter','Orbitron','Pacifico','Russo One','Fredoka','Share Tech Mono','Poppins','Lobster','Press Start 2P','Bangers','Righteous','Caveat','Playfair Display','Roboto Mono','Comic Neue'];
+  const sel = $('apFont');
+  sel.add(new Option('Match my theme (default)', ''));
+  WEB.concat(SYSTEM).forEach(n => sel.add(new Option(n, n)));
+  function loadFont(name){
+    if(SYSTEM.includes(name)) return;
+    const id = 'gf-' + name.replace(/\W+/g, '-');
+    if(document.getElementById(id)) return;
+    const l = document.createElement('link');
+    l.id = id; l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(name).replace(/%20/g, '+') + ':wght@400;700&display=swap';
+    document.head.appendChild(l);
+  }
+  function useFont(name){
+    name = name.replace(/["\\<>]/g, '').trim();
+    if(name){ loadFont(name); localStorage.setItem('astro_font', name); }
+    else localStorage.removeItem('astro_font');
+    window.astroRefreshFont();
+    $('apFontMsg').textContent = name ? 'Using ' + name + '. If it looks unchanged, check the spelling.' : 'Using the theme font.';
+  }
+  sel.onchange = () => { $('apFontCustom').value = ''; useFont(sel.value); };
+  $('apFontSet').onclick = () => { const n = $('apFontCustom').value; if(n.trim()){ sel.value = ''; useFont(n); } };
+  const savedFont = localStorage.getItem('astro_font') || '';
+  if(savedFont){
+    loadFont(savedFont);
+    if(![...sel.options].some(o => o.value === savedFont)) $('apFontCustom').value = savedFont;
+    else sel.value = savedFont;
+  }
+})();
+</script>
+</body>
+</html>
