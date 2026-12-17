@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Astro's Dreamland</title>
-    <link id="site-favicon" rel="icon" type="image/png" href="https://raw.githubusercontent.com/Joeclickavit/AstroWithUpdates/refs/heads/main/Astro_Render.webp">
+    <link id="site-favicon" rel="icon" type="image/png" href="https://cdn.jsdelivr.net/gh/Joeclickavit/AstroWithUpdates@main/Astro_Render.webp">
     <style>
         /* Red & black theme inspired by provided design; preserves original layout behavior */
         :root{--bg:#0b0b0b;--panel:#0f0f0f;--accent:#1e90ff;--muted:rgba(255,255,255,0.75);--glass:rgba(255,255,255,0.03)}
@@ -312,7 +312,7 @@
   <button class="pill" onclick="hideSite()">Hide</button>
 </div>
         <header>
-            <div class="logo"><img src="https://raw.githubusercontent.com/Joeclickavit/AstroWithUpdates/refs/heads/main/Astro_Render.webp" alt="Astro's Dreamland logo"></div>
+            <div class="logo"><img src="https://cdn.jsdelivr.net/gh/Joeclickavit/AstroWithUpdates@main/Astro_Render.webp" alt="Astro's Dreamland logo"></div>
             <div>
                 <h1>Astro's Dreamland</h1>
                 <div class="sub">🇦🇸🇹🇷🇴 ⦂🇩</div>
@@ -510,23 +510,61 @@
         // still works but you pick up repo updates the next day.
         const CACHE_STAMP = new Date().toISOString().slice(0, 10);
 
-        // Fetch an HTML page and open it in a normal new tab (no about:blank).
-        // Uses a blob: URL so it works even when the CDN serves the file as plain text.
-        function openPage(url, transform){
+        // Fetch an HTML page and show it in a viewer on top of the site (no blob: tabs).
+        function openPage(url, transform, name){
+            const view = createViewer(name || 'Loading...');
             return fetch(url)
                 .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
                 .then(text => {
                     if(transform) text = transform(text);
-                    const blobUrl = URL.createObjectURL(new Blob([text], { type: 'text/html' }));
-                    const w = window.open(blobUrl, '_blank');
-                    if(!w) alert('Popup blocked. Allow popups for this site and try again.');
-                    return w;
+                    if(!view.box.isConnected) return null;   // closed while loading
+                    // Lets files next to the page (images, scripts) load from the right folder.
+                    if(!/<base[\s>]/i.test(text)){
+                        const tag = '<base href="' + new URL(url, location.href).href.replace(/"/g, '%22') + '">';
+                        text = /<head[^>]*>/i.test(text) ? text.replace(/<head[^>]*>/i, m => m + tag) : tag + text;
+                    }
+                    const found = text.match(/<title[^>]*>([^<]*)<\/title>/i);
+                    if(!name) view.title.textContent = (found && found[1].trim()) || "Astro's Dreamland";
+                    view.html = text;
+                    writeInto(view.frame.contentWindow, text);
+                    view.frame.focus();
+                    return view.frame.contentWindow;
                 })
                 .catch(err => {
                     console.error('Could not open page:', url, err);
+                    view.box.remove();
                     alert('Could not load that page. Check your connection and try again.');
                     return null;
                 });
+        }
+
+        function writeInto(win, html){
+            win.document.open();
+            win.document.write(html);
+            win.document.close();
+        }
+
+        function createViewer(name){
+            const old = document.getElementById('viewer');
+            if(old) old.remove();
+            const box = document.createElement('div');
+            box.id = 'viewer';
+            box.innerHTML = '<div class="viewer-bar"><b></b><button class="pill">Fullscreen</button><button class="pill">Download</button><button class="pill">Close</button></div><iframe allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe>';
+            document.body.appendChild(box);
+            const view = { box, title: box.querySelector('b'), frame: box.querySelector('iframe'), html: '' };
+            view.title.textContent = name;
+            const [full, save, close] = box.querySelectorAll('button');
+            full.onclick = () => { if(view.frame.requestFullscreen) view.frame.requestFullscreen(); };
+            save.onclick = () => {
+                if(!view.html) return;
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(new Blob([view.html], { type: 'text/html' }));
+                link.download = view.title.textContent.replace(/[^\w .-]+/g, '').trim() + '.html';
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            };
+            close.onclick = () => box.remove();
+            return view;
         }
 
         // One place that launches a game: gives XP, records it as recent, opens it.
@@ -545,7 +583,7 @@
                 return;
             }
             const name = String(file).replace(/^cl/i,'').replace(/\.html$/i,'').replace(/[<>&"]/g,'');
-            openPage(gameUrlFor(file), t => /<title/i.test(t) ? t : t.replace(/<head[^>]*>/i, m => m + '<title>' + name + '</title>'));
+            openPage(gameUrlFor(file), null, name);
         }
 
         function gameUrlFor(filename){
@@ -1359,6 +1397,10 @@ h1{background:linear-gradient(90deg,#fff 20%,#7fd3ff 70%,#4a86ff);-webkit-backgr
 .wheel-note{font-size:12px;color:rgba(255,255,255,.45)}
 .game-card .wheel-btn.inwheel{opacity:1;background:rgba(76,194,255,.18)}
 @media (max-width:760px){.wheel-modal{grid-template-columns:1fr}.topbar{flex-wrap:wrap}.searchwrap{flex-basis:100%}}
+#viewer{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;background:#000}
+.viewer-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:#060f24;border-bottom:1px solid var(--accent)}
+.viewer-bar b{flex:1;min-width:120px;color:#fff;font-size:18px}
+#viewer iframe{flex:1;width:100%;border:none;background:#000}
 </style>
 
 <div class="settings-overlay" id="wheelOverlay" onclick="if(event.target===this)closeWheel()">
@@ -1545,7 +1587,20 @@ function spinWheel(){
     { id:'messages', name:'Opening Messages' },
     { id:'mp3',      name:'Turn It Up' },
     { id:'gnmath',   name:'THIS HAS GN MATH????' },
-    { id:'forums',   name:'Opening the forums' }
+    { id:'forums',   name:'Opening the forums' },
+    { id:'astrotalk', name:'ANYONE ON?' },
+    { id:'mods',     name:'Mod Squad' },
+    { id:'spin',     name:'Let It Spin' },
+    { id:'gotd',     name:'Daily Special' },
+    { id:'theme',    name:'New Paint Job' },
+    { id:'night',    name:'Night Owl (play between midnight and 5am)' },
+    { id:'quests',   name:'Quest Complete (all 3 daily quests)' },
+    { id:'s3',       name:'3 day streak' },
+    { id:'s7',       name:'7 day streak' },
+    { id:'s30',      name:'30 day streak' },
+    { id:'l10',      name:'Level 10' },
+    { id:'l50',      name:'Level 50' },
+    { id:'l100',     name:'Level 100' }
   ];
   for(let n = 50; n <= 2000; n += 50) LIST.push({ id:'g'+n, name:n.toLocaleString('en-US') + ' games played', need:n });
 
@@ -1579,7 +1634,12 @@ function spinWheel(){
     // The cap stops time from counting while the computer is asleep.
     const gap = now - s.tick;
     if(gap >= 1000){ if(gap < 70000) s.secs += gap / 1000; s.tick = now; }
-    save(s); draw();
+    [3,7,30].forEach(n => { if(s.streak >= n) unlock(s, 's'+n); });
+    [10,50,100].forEach(n => { if(level >= n) unlock(s, 'l'+n); });
+    let q = {};
+    try{ q = JSON.parse(localStorage.getItem('astro_quests')) || {}; }catch(e){}
+    if(q.day === today && q.claimed && q.claimed.length >= 3) unlock(s, 'quests');
+    save(s); draw(); nextToast();
   }
 
   /* ---------- top bar ---------- */
@@ -1620,6 +1680,7 @@ function spinWheel(){
     const s = load();
     s.plays++;
     unlock(s, 'first');
+    if(new Date().getHours() < 5) unlock(s, 'night');
     LIST.filter(a => a.need && s.plays >= a.need).forEach(a => unlock(s, a.id));
     save(s); draw(); nextToast();
   };
@@ -1628,6 +1689,13 @@ function spinWheel(){
   $('veeForumCard').addEventListener('click', () => award('forums'));
   const oldGn = openCustomFile;
   openCustomFile = function(){ oldGn(); award('gnmath'); };
+
+  const oldTalk = openAstroTalk;
+  openAstroTalk = function(){ oldTalk(); award('astrotalk'); };
+  $('minecraftModsCard').addEventListener('click', () => award('mods'));
+  const firstSpin = spinWheel;
+  spinWheel = function(){ firstSpin(); if(wheelSpinning) award('spin'); };
+  $('themeDots').addEventListener('click', e => { if(e.target.classList.contains('theme-dot')) award('theme'); });
 
   /* ---------- game of the day ---------- */
   function pickDaily(){
@@ -1639,7 +1707,7 @@ function spinWheel(){
     const isGL = (window.fileSources || {})[file] === 'gameloader';
     $('gotdName').textContent = (isGL ? file : file.replace(/^cl/i,'')).replace(/\.html$/i,'');
     $('gotdPlay').disabled = false;
-    $('gotdPlay').onclick = () => launchGame(file);
+    $('gotdPlay').onclick = () => { launchGame(file); award('gotd'); };
   }
   const oldSections = astroGenerateSections;
   astroGenerateSections = function(){ oldSections(); pickDaily(); };
