@@ -511,32 +511,51 @@
         const CACHE_STAMP = new Date().toISOString().slice(0, 10);
 
         // Fetch an HTML page and show it in a viewer on top of the site (no blob: tabs).
-        function openPage(url, transform, name){
-            const view = createViewer(name || 'Loading...');
+        // Games and emulators run INLINE (placed straight into this page, no iframe).
+        // The Extras (AstroTalk, MP3, Mods, Messages, Vee-Forum, custom file) open in an IFRAME: opts.frame = true.
+        // opts.noConsole = true keeps the on-screen console unavailable for that page.
+        let CURRENT_VIEW = null;
+
+        function consoleEnabled(){
+            try{ return localStorage.getItem('astro_adv_console') === '1'; }catch(e){ return false; }
+        }
+
+        function openPage(url, transform, name, opts){
+            opts = opts || {};
+            const view = createViewer(name || 'Loading...', !!opts.frame);
+            view.noConsole = !!opts.noConsole;
             return fetch(url)
                 .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
                 .then(text => {
                     if(transform) text = transform(text);
                     if(!view.box.isConnected) return null;   // closed while loading
-                    // Lets files next to the page (images, scripts) load from the right folder.
-                    if(!/<base[\s>]/i.test(text)){
-                        const tag = '<base href="' + new URL(url, location.href).href.replace(/"/g, '%22') + '">';
-                        text = /<head[^>]*>/i.test(text) ? text.replace(/<head[^>]*>/i, m => m + tag) : tag + text;
-                    }
                     const found = text.match(/<title[^>]*>([^<]*)<\/title>/i);
                     if(!name) view.title.textContent = (found && found[1].trim()) || "Astro's Dreamland";
+                    if(view.frame){
+                        const tag = '<base href="' + url.replace(/"/g, '&quot;') + '">';
+                        view.html = /<head[^>]*>/i.test(text) ? text.replace(/<head[^>]*>/i, m => m + tag) : tag + text;
+                        writeInto(view.frame.contentWindow, view.html);
+                        view.frame.focus();
+                        return view.frame.contentWindow;
+                    }
                     view.html = text;
-                    writeInto(view.frame.contentWindow, text);
-                    view.frame.focus();
-                    return view.frame.contentWindow;
+                    return runInline(view, text, url);
                 })
                 .catch(err => {
                     console.error('Could not open page:', url, err);
-                    view.box.remove();
+                    destroyView(view);
                     alert('Could not load that page. Check your connection and try again.');
                     return null;
                 });
         }
+
+        // Opens HTML that is already on this device (the Offline Shop) - no network needed.
+        function openLocalPage(name, html, baseUrl){
+            const view = createViewer(name);
+            view.html = html;
+            return runInline(view, html, baseUrl || location.href);
+        }
+        window.openLocalPage = openLocalPage;
 
         function writeInto(win, html){
             win.document.open();
@@ -544,27 +563,322 @@
             win.document.close();
         }
 
-        function createViewer(name){
-            const old = document.getElementById('viewer');
-            if(old) old.remove();
+        const URL_SKIP = /^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i;
+        function absUrl(u, base){
+            try{ return URL_SKIP.test(u.trim()) ? u : new URL(u, base).href; }catch(e){ return u; }
+        }
+
+        // Page CSS that targets html/body is pointed at the game layer instead of the whole site,
+        // and relative url(...) paths are resolved against the page's own address.
+        function scopeCss(css, baseUrl){
+            css = css.replace(/(^|[{},;\s])(html|body)(?=\s*[{,.:#\[>+~])/g, '$1#gameRoot');
+            if(baseUrl) css = css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (m, q, u) => 'url(' + q + absUrl(u, baseUrl) + q + ')');
+            return css;
+        }
+
+        // Runs a page directly inside the site (no iframe): its styles, its elements, then its
+        // scripts in their original order, with file paths resolved against the page's own address.
+        async function runInline(view, text, baseUrl){
+            const doc = new DOMParser().parseFromString(text, 'text/html');
+            const root = view.root;
+            view.inline = true;
+            // Body classes / inline style / onload carry over to the game layer.
+            doc.body.classList.forEach(c => root.classList.add(c));
+            if(doc.body.getAttribute('style')) root.style.cssText += ';' + doc.body.getAttribute('style');
+            const bodyOnload = doc.body.getAttribute('onload');
+            // Relative file paths in the markup point at the page's own folder, not this site's.
+            doc.body.querySelectorAll('[src],[href],[poster]').forEach(el => {
+                if(el.nodeName === 'SCRIPT') return;
+                ['src','href','poster'].forEach(a => {
+                    if(el.hasAttribute(a)) el.setAttribute(a, absUrl(el.getAttribute(a), baseUrl));
+                });
+            });
+            const scripts = [...doc.querySelectorAll('script')];
+            doc.querySelectorAll('style').forEach(st => {
+                const s = document.createElement('style');
+                s.textContent = scopeCss(st.textContent, baseUrl);
+                root.appendChild(s);
+            });
+            doc.querySelectorAll('link[rel~="stylesheet"]').forEach(l => {
+                const c = document.createElement('link');
+                c.rel = 'stylesheet';
+                c.href = new URL(l.getAttribute('href'), baseUrl).href;
+                root.appendChild(c);
+            });
+            [...doc.body.childNodes].forEach(n => { if(n.nodeName !== 'SCRIPT') root.appendChild(document.importNode(n, true)); });
+
+            // The document is already loaded, so a page's DOMContentLoaded / load handlers would never
+            // fire. While its scripts run we collect those handlers (and remember every listener it adds
+            // so Close can remove them), then call them once the scripts are done.
+            const added = [], later = [];
+            const origDoc = document.addEventListener, origWin = window.addEventListener;
+            const prevOnload = window.onload;
+            const grab = (target, orig) => function(type, fn, o){
+                if(type === 'DOMContentLoaded' || type === 'load'){ later.push(fn); return; }
+                added.push([target, type, fn, o]);
+                return orig.apply(this, arguments);
+            };
+            document.addEventListener = grab(document, origDoc);
+            window.addEventListener = grab(window, origWin);
+            view.listeners = added;
+            try{
+                for(const old of scripts){
+                    if(!view.box.isConnected) return null;
+                    const s = document.createElement('script');
+                    for(const a of old.attributes) if(a.name !== 'src') s.setAttribute(a.name, a.value);
+                    const srcAttr = old.getAttribute('src');
+                    if(srcAttr){
+                        s.src = new URL(srcAttr, baseUrl).href;
+                        s.async = false;
+                        await new Promise(res => { s.onload = res; s.onerror = res; setTimeout(res, 10000); root.appendChild(s); });
+                    } else {
+                        s.textContent = old.textContent;
+                        root.appendChild(s);
+                    }
+                }
+            } finally {
+                document.addEventListener = origDoc;
+                window.addEventListener = origWin;
+            }
+            if(!view.box.isConnected) return null;
+            if(typeof window.onload === 'function' && window.onload !== prevOnload) later.push(window.onload);
+            if(bodyOnload) later.push(new Function(bodyOnload));
+            later.forEach(fn => { try{ if(typeof fn === 'function') fn.call(window, new Event('load')); else if(fn && fn.handleEvent) fn.handleEvent(new Event('load')); }catch(e){ console.error(e); } });
+
+            // On-screen console: only if switched on in Settings > Advanced, never on Messages / Vee-Forum.
+            if(consoleEnabled() && !view.noConsole){
+                try{ emuDiag(); window.__emuConsole.show(); }catch(e){}
+            }
+            return window;
+        }
+
+        // Cleans up after an inline page so the next one starts fresh.
+        function stopInline(view){
+            if(!view.inline) return;   // iframe pages clean up when the frame is removed
+            try{ if(window.EJS_emulator && typeof window.EJS_emulator.pause === 'function') window.EJS_emulator.pause(); }catch(e){}
+            Object.keys(window).filter(k => k.indexOf('EJS_') === 0).forEach(k => { try{ delete window[k]; }catch(e){} });
+            try{ if(window.__emuConsole && window.__emuConsole.remove) window.__emuConsole.remove(); }catch(e){}
+            (view.listeners || []).forEach(l => { try{ l[0].removeEventListener(l[1], l[2], l[3]); }catch(e){} });
+            if(view.root) view.root.remove();
+        }
+
+        function destroyView(view){
+            stopInline(view);
+            view.box.remove();
+            if(CURRENT_VIEW === view) CURRENT_VIEW = null;
+        }
+
+        function createViewer(name, frame){
+            if(CURRENT_VIEW) destroyView(CURRENT_VIEW);
+            else { const old = document.getElementById('viewer'); if(old) old.remove(); }
             const box = document.createElement('div');
             box.id = 'viewer';
-            box.innerHTML = '<div class="viewer-bar"><b></b><button class="pill">Fullscreen</button><button class="pill">Download</button><button class="pill">Close</button></div><iframe allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe>';
+            box.innerHTML = '<div class="viewer-bar"><b></b></div>' + (frame
+                ? '<iframe allow="fullscreen; autoplay; gamepad; clipboard-write" allowfullscreen></iframe>'
+                : '<div id="gameRoot"></div>');
             document.body.appendChild(box);
-            const view = { box, title: box.querySelector('b'), frame: box.querySelector('iframe'), html: '' };
+            const bar = box.querySelector('.viewer-bar');
+            const view = { box, title: box.querySelector('b'), root: box.querySelector('#gameRoot'), frame: box.querySelector('iframe'), html: '', inline: !frame, listeners: [], noConsole: false };
             view.title.textContent = name;
-            const [full, save, close] = box.querySelectorAll('button');
-            full.onclick = () => { if(view.frame.requestFullscreen) view.frame.requestFullscreen(); };
-            save.onclick = () => {
+            CURRENT_VIEW = view;
+            const btn = (label, fn) => {
+                const b = document.createElement('button');
+                b.className = 'pill'; b.textContent = label; b.onclick = fn;
+                bar.appendChild(b);
+                return b;
+            };
+            btn('Fullscreen', () => { const t = view.frame || view.root; if(t && t.requestFullscreen) t.requestFullscreen(); });
+            btn('Open in tab', () => {
+                if(!view.html) return;
+                const w = window.open('about:blank');
+                if(w) writeInto(w, view.html);
+                else alert('Allow popups for this site to open it in a tab.');
+            });
+            btn('Download', () => {
                 if(!view.html) return;
                 const link = document.createElement('a');
                 link.href = URL.createObjectURL(new Blob([view.html], { type: 'text/html' }));
                 link.download = view.title.textContent.replace(/[^\w .-]+/g, '').trim() + '.html';
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-            };
-            close.onclick = () => box.remove();
+            });
+            btn('Close', () => destroyView(view));
             return view;
+        }
+
+        // Runs inside the game page. An on-screen console that mirrors the browser console
+        // (for computers where dev tools are blocked): log/info/warn/error/debug, uncaught errors,
+        // failed or successful network requests, plus a box to run JavaScript.
+        function emuDiag(){
+            if(window.__emuConsole) return;
+            var MAX = 500, lines = [], errCount = 0, panel, list, btn, input, shown = false, active = true;
+            var info = 'origin=' + location.origin + ' | Worker=' + (typeof Worker) +
+                ' | SharedArrayBuffer=' + (typeof SharedArrayBuffer) + ' | isolated=' + self.crossOriginIsolated;
+            var COLORS = { log:'#e6edf3', info:'#7fd3ff', debug:'#9aa4b2', warn:'#ffd166', error:'#ff7b7b', net:'#c792ea', 'in':'#6dff9c', out:'#e6edf3' };
+
+            function fmt(a){
+                if(typeof a === 'string') return a;
+                if(a instanceof Error) return a.stack || (a.name + ': ' + a.message);
+                if(a === undefined) return 'undefined';
+                if(typeof a === 'function') return 'function ' + (a.name || '');
+                try{ var j = JSON.stringify(a); return j === undefined ? String(a) : j; }catch(x){ return String(a); }
+            }
+            function mk(tag, css, text){
+                var e = document.createElement(tag);
+                if(css) e.style.cssText = css;
+                if(text) e.textContent = text;
+                return e;
+            }
+            function row(l){
+                var r = mk('div', 'padding:2px 8px;border-bottom:1px solid rgba(255,255,255,.07);white-space:pre-wrap;word-break:break-all;color:' + (COLORS[l.level] || '#fff'),
+                    l.time + ' [' + l.level + '] ' + l.text);
+                list.appendChild(r);
+                while(list.childNodes.length > MAX) list.removeChild(list.firstChild);
+                list.scrollTop = list.scrollHeight;
+            }
+            function label(){
+                if(btn) btn.textContent = '\uD83D\uDC1E Console' + (errCount ? ' (' + errCount + ' errors)' : '');
+            }
+            function open(on){
+                if(!panel) return;
+                shown = on;
+                panel.style.display = on ? 'flex' : 'none';
+                if(on) list.scrollTop = list.scrollHeight;
+            }
+            function pref(k){ try{ return localStorage.getItem(k) === '1'; }catch(e){ return false; } }
+            function add(level, text){
+                if(!active) return;
+                if(pref('astro_adv_console_errors') && level !== 'error' && level !== 'in' && level !== 'out') return;
+                var l = { level: level, text: text, time: new Date().toLocaleTimeString() };
+                lines.push(l);
+                if(lines.length > MAX) lines.shift();
+                if(level === 'error') errCount++;
+                if(list) row(l);
+                label();
+                if(level === 'error' && !shown) open(true);
+            }
+            function copyAll(button){
+                var t = lines.map(function(l){ return l.time + ' [' + l.level + '] ' + l.text; }).join('\n');
+                function done(){ button.textContent = 'Copied'; setTimeout(function(){ button.textContent = 'Copy'; }, 1200); }
+                function fallback(){
+                    var ta = mk('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+                    try{ document.execCommand('copy'); done(); }catch(x){}
+                    document.body.removeChild(ta);
+                }
+                try{ navigator.clipboard.writeText(t).then(done, fallback); }catch(x){ fallback(); }
+            }
+            function build(){
+                if(panel || !document.body) return;
+                var Z = 2147483647, bcss = 'padding:4px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font:12px monospace;cursor:pointer';
+                btn = mk('button', 'position:fixed;top:8px;right:8px;z-index:' + Z + ';opacity:.75;background:rgba(0,0,0,.75);' + bcss);
+                btn.onclick = function(){ open(!shown); };
+                panel = mk('div', 'position:fixed;left:0;right:0;bottom:0;height:45%;z-index:' + Z + ';display:none;flex-direction:column;background:rgba(8,10,16,.96);border-top:2px solid #4cc2ff;font:12px monospace;color:#fff');
+                var bar = mk('div', 'display:flex;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.15)');
+                var title = mk('b', 'flex:1', 'Console mirror');
+                var clear = mk('button', bcss, 'Clear'), copy = mk('button', bcss, 'Copy'), hide = mk('button', bcss, 'Hide');
+                clear.onclick = function(){ lines = []; errCount = 0; list.textContent = ''; label(); };
+                copy.onclick = function(){ copyAll(copy); };
+                hide.onclick = function(){ open(false); };
+                bar.appendChild(title); bar.appendChild(clear); bar.appendChild(copy); bar.appendChild(hide);
+                list = mk('div', 'flex:1;overflow:auto');
+                input = mk('input', 'border:none;border-top:1px solid rgba(255,255,255,.15);background:#05070c;color:#6dff9c;padding:8px;font:12px monospace;outline:none');
+                input.placeholder = '> run JavaScript here and press Enter';
+                ['keydown', 'keyup', 'keypress'].forEach(function(t){ input.addEventListener(t, function(e){ e.stopPropagation(); }); });
+                input.addEventListener('keydown', function(e){
+                    if(e.key !== 'Enter' || !input.value.trim()) return;
+                    var code = input.value; input.value = '';
+                    add('in', '> ' + code);
+                    try{ add('out', fmt((0, eval)(code))); }catch(x){ add('error', fmt(x)); }
+                });
+                panel.appendChild(bar); panel.appendChild(list); panel.appendChild(input);
+                document.body.appendChild(panel); document.body.appendChild(btn);
+                lines.forEach(row);
+                label();
+                if(errCount) open(true);
+            }
+
+            ['log', 'info', 'warn', 'error', 'debug'].forEach(function(m){
+                var orig = console[m];
+                console[m] = function(){
+                    try{ add(m, [].slice.call(arguments).map(fmt).join(' ')); }catch(x){}
+                    return orig.apply(console, arguments);
+                };
+            });
+            addEventListener('error', function(e){
+                var t = e.target;
+                if(t && t !== window && (t.src || t.href)) add('error', 'Failed to load: ' + (t.src || t.href));
+                else add('error', 'Error: ' + e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+            }, true);
+            addEventListener('unhandledrejection', function(e){
+                add('error', 'Promise: ' + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason));
+            });
+            if(window.fetch){
+                var of = window.fetch;
+                window.fetch = function(){
+                    var u = arguments[0]; u = (u && u.url) || u;
+                    return of.apply(this, arguments).then(function(r){
+                        add(r.ok ? 'net' : 'error', 'fetch ' + r.status + ' ' + u);
+                        return r;
+                    }, function(err){
+                        add('error', 'fetch failed: ' + u + ' (' + ((err && err.message) || err) + ')');
+                        throw err;
+                    });
+                };
+            }
+            if(window.XMLHttpRequest){
+                var xo = XMLHttpRequest.prototype.open;
+                XMLHttpRequest.prototype.open = function(method, u){
+                    var x = this;
+                    x.addEventListener('loadend', function(){
+                        var bad = x.status === 0 || x.status >= 400;
+                        add(bad ? 'error' : 'net', 'xhr ' + (x.status || 'failed') + ' ' + u);
+                    });
+                    return xo.apply(this, arguments);
+                };
+            }
+
+            add('info', info);
+            window.__emuConsole = {
+                toggle: function(){ build(); open(!shown); },
+                hide: function(){ open(false); },
+                // Console is only ever shown when Settings > Advanced allows it.
+                show: function(){ active = true; build(); if(pref('astro_adv_console_open')) open(true); },
+                // Removes the console button and panel and stops collecting, so nothing is left behind.
+                remove: function(){
+                    active = false; shown = false; lines = []; errCount = 0;
+                    if(panel && panel.parentNode) panel.parentNode.removeChild(panel);
+                    if(btn && btn.parentNode) btn.parentNode.removeChild(btn);
+                    panel = list = btn = input = null;
+                }
+            };
+        }
+
+        // Turns a Google Sites era emulator page into a complete standalone page.
+        // Only touches pages that use EmulatorJS (EJS_) or the Google Sites hook, so normal games pass through unchanged.
+        function patchEmuPage(html){
+            if(!/EJS_core|EJS_player|maeExportApis_/.test(html)) return html;
+
+            // Remove the Google Sites dependencies.
+            html = html.replace(/<script[^>]*src=["']\/\/www\.google\.com\/jsapi["'][^>]*>\s*<\/script>/gi, '');
+            html = html.replace(/window\.parent\.maeExportApis_\s*\(\s*\)\s*;?/g, '');
+
+            // Protocol-relative URLs break when the page isn't served over http(s).
+            html = html.replace(/(src|href)=(["'])\/\//gi, '$1=$2https://');
+
+            // Make it a complete document: doctype (no more quirks mode), html, head.
+            if(!/^\s*<!doctype/i.test(html)) html = '<!DOCTYPE html>\n' + html;
+            if(!/<html[\s>]/i.test(html)) html = '<html><head></head><body>' + html + '</body></html>';
+            if(!/<head[\s>]/i.test(html)) html = html.replace(/<html[^>]*>/i, m => m + '<head></head>');
+
+            // Lets the browser report real error details for the emulator's CDN scripts
+            // instead of an empty "Script error." (jsDelivr sends the CORS headers this needs).
+            html = html.replace(/\b(\w+)\.src\s*=\s*(?=["'])/g, '$1.crossOrigin="anonymous";$1.src=');
+
+            const fix =
+                '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+                '<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}' +
+                '#game{position:fixed;inset:0;width:100%!important;height:100%!important}</style>';
+            return html.replace(/<head[^>]*>/i, m => m + fix);
         }
 
         // One place that launches a game: gives XP, records it as recent, opens it.
@@ -583,7 +897,7 @@
                 return;
             }
             const name = String(file).replace(/^cl/i,'').replace(/\.html$/i,'').replace(/[<>&"]/g,'');
-            openPage(gameUrlFor(file), null, name);
+            openPage(gameUrlFor(file), patchEmuPage, name);
         }
 
         function gameUrlFor(filename){
@@ -663,7 +977,7 @@
                             fetch(gameUrlFor(file))
                                 .then(response => { if(!response.ok) throw new Error('HTTP ' + response.status); return response.text(); })
                                 .then(text => {
-                                    const blob = new Blob([text], { type: 'text/html' });
+                                    const blob = new Blob([patchEmuPage(text)], { type: 'text/html' });
                                     const url = URL.createObjectURL(blob);
                                     const a = document.createElement('a');
                                     a.href = url;
@@ -752,7 +1066,7 @@
 
     
 function openCustomFile(){
-    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/cooolllll/singlefile.html?v=${CACHE_STAMP}`);
+    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/cooolllll/singlefile.html?v=${CACHE_STAMP}`, null, null, { frame: true });
 }
 
 let astroTalkWindow = null;
@@ -763,29 +1077,30 @@ function openAstroTalk(){
     const inject = '<script>window.__ASTRO_DATA__=' + JSON.stringify(payload) + ';<\/script>';
     openPage(
         `https://raw.githubusercontent.com/Joeclickavit/testur-/refs/heads/main/astrotalkoffical.html?v=${CACHE_STAMP}`,
-        t => t.replace('</head>', inject + '</head>')
+        t => t.replace('</head>', inject + '</head>'),
+        null, { frame: true }
     ).then(w => { if(w) astroTalkWindow = w; });
 }
 
 function openMp3Player(){
-    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/astromp3@main/astro-mp3-player(1).html?v=${CACHE_STAMP}`);
+    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/astromp3@main/astro-mp3-player(1).html?v=${CACHE_STAMP}`, null, null, { frame: true });
 }
 document.getElementById('mp3Card').addEventListener('click', openMp3Player);
 
 function openMinecraftMods(){
-    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/astromods@main/mc_mod_store(3).html?v=${CACHE_STAMP}`);
+    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/astromods@main/mc_mod_store(3).html?v=${CACHE_STAMP}`, null, null, { frame: true });
 }
 document.getElementById('minecraftModsCard').addEventListener('click', openMinecraftMods);
 
 function openMessages(){
-    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/messageskiddo@main/Messages_gcs_enhanced.html?v=${CACHE_STAMP}`);
+    openPage(`https://cdn.jsdelivr.net/gh/Joeclickavit/messageskiddo@main/Messages_gcs_enhanced.html?v=${CACHE_STAMP}`, null, null, { frame: true, noConsole: true });
 }
 document.getElementById('messagesCard').addEventListener('click', openMessages);
 
 // The Vee-Forum
 const VEE_FORUM_URL = 'https://cdn.jsdelivr.net/gh/Joeclickavit/VEEFORUM@main/index(7).html';
 function openVeeForum(){
-    openPage(VEE_FORUM_URL + '?v=' + CACHE_STAMP);
+    openPage(VEE_FORUM_URL + '?v=' + CACHE_STAMP, null, null, { frame: true, noConsole: true });
 }
 document.getElementById('veeForumCard').addEventListener('click', openVeeForum);
 
@@ -922,6 +1237,14 @@ function xpNeeded(lvl){
     return 100 + lvl * 15;
 }
 
+// ---- Coins: every XP you earn also earns the same number of coins (spend them in the Offline Shop) ----
+function astroCoins(){ return parseInt(localStorage.getItem('astro_coins')) || 0; }
+function astroSetCoins(n){
+    localStorage.setItem('astro_coins', Math.max(0, Math.floor(n)));
+    window.dispatchEvent(new Event('astro-coins'));
+}
+function astroAddCoins(n){ astroSetCoins(astroCoins() + n); }
+
 function xpPerGame(){
     return 25 + Math.floor(level / 10) * 5;
 }
@@ -953,6 +1276,7 @@ function updateUI(){
 }
 
 function addXP(amount){
+    if(amount > 0) astroAddCoins(amount);
     xp += amount;
     while(xp >= xpNeeded(level)){
         xp -= xpNeeded(level);
@@ -1401,6 +1725,23 @@ h1{background:linear-gradient(90deg,#fff 20%,#7fd3ff 70%,#4a86ff);-webkit-backgr
 .viewer-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:#060f24;border-bottom:1px solid var(--accent)}
 .viewer-bar b{flex:1;min-width:120px;color:#fff;font-size:18px}
 #viewer iframe{flex:1;width:100%;border:none;background:#000}
+#gameRoot{flex:1;min-height:0;position:relative;overflow:hidden;background:#000;transform:translateZ(0)}
+/* ---- Settings > Advanced: looks, performance, dev tools ---- */
+.settings-modal{max-height:90vh;overflow:auto}
+.adv-sub{margin:14px 0 6px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.adv-row{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;margin-top:8px}
+.adv-row select{margin-left:auto;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:#fff;font-weight:600}
+.adv-debug{margin:8px 0 0;padding:10px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04);font:12px/1.5 monospace;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto;display:none}
+body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+body.perf-mode *,body.perf-mode *::before,body.perf-mode *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;text-shadow:none!important;transition:none!important;animation:none!important;filter:none!important}
+body.perf-mode .settings-overlay,body.perf-mode .extras-overlay,body.perf-mode .ad-overlay{background:rgba(3,4,8,.9)!important}
+body.perf-mode .game-card:hover,body.perf-mode .extra-card:hover{transform:none!important}
+@media (min-width:861px){
+  body.size-small .buttons-container{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+  body.size-large .buttons-container{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+}
+body.size-small .game-card input[type=button]{font-size:12px;padding:7px 8px}
+body.size-large .game-card input[type=button]{font-size:17px;padding:14px 12px}
 </style>
 
 <div class="settings-overlay" id="wheelOverlay" onclick="if(event.target===this)closeWheel()">
@@ -1779,8 +2120,8 @@ body,body input,body button,body h1,body h3,body .letter-header,body .pinned-hea
 .fav-btn.on{opacity:1;filter:none}
 body:not(.favs-on) .fav-btn,body:not(.favs-on) #favBox{display:none}
 .prof{width:340px;max-width:92%;max-height:90vh;overflow:auto;text-align:center;padding:26px;border-radius:22px;background:#08090f;border:2px solid var(--accent);color:#fff;box-shadow:0 0 50px var(--line)}
-.prof.spin{animation:profspin 1.8s cubic-bezier(.15,.7,.2,1)}
-@keyframes profspin{from{transform:perspective(900px) rotateY(0) scale(.3)}to{transform:perspective(900px) rotateY(1440deg) scale(1)}}
+.prof.spin{animation:profspin 1.2s cubic-bezier(.15,.7,.2,1)}
+@keyframes profspin{from{transform:perspective(900px) rotateY(0) scale(.3)}to{transform:perspective(900px) rotateY(360deg) scale(1)}}
 @media (prefers-reduced-motion:reduce){.prof.spin{animation:none}}
 .prof img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:3px solid var(--accent)}
 .prof input{width:100%;margin:12px 0 4px;padding:8px;text-align:center;border-radius:10px;border:1px solid var(--line);background:var(--card);color:#fff;font-weight:800;font-size:18px}
@@ -1792,10 +2133,10 @@ body:not(.favs-on) .fav-btn,body:not(.favs-on) #favBox{display:none}
 <div class="settings-overlay" id="profOverlay" onclick="if(event.target===this)this.classList.remove('open')">
   <div class="prof" id="profCard">
     <img id="profPfp" alt="">
-    <input id="profName" maxlength="20" placeholder="Type your name">
+    <input id="profName" maxlength="20" placeholder="Type your name (optional)">
     <div class="prof-title" id="profTitle"></div>
     <div class="prof-grid" id="profGrid"></div>
-    <button class="settings-btn settings-save" style="width:100%" onclick="document.getElementById('profOverlay').classList.remove('open')">Let's play</button>
+    <button class="settings-btn settings-save" id="profPlay" style="width:100%">Let's play</button>
   </div>
 </div>
 
@@ -1936,18 +2277,66 @@ body:not(.favs-on) .fav-btn,body:not(.favs-on) #favBox{display:none}
   $('profName').addEventListener('input', e => { localStorage.setItem('astro_name', e.target.value.trim()); refresh(); });
   nameChip.onclick = showProfile;
 
+  // The opening card shows only the first time. Once it has been closed it never pops up by itself again
+  // (the profile button still opens it on purpose). Everything is saved to this browser automatically.
+  const introDone = () => localStorage.getItem('astro_intro_done') === '1';
+  function showIntroOnce(){ if(!introDone() && !$('profOverlay').classList.contains('open')) showProfile(); }
+  new MutationObserver(() => {
+    if(!$('profOverlay').classList.contains('open')) localStorage.setItem('astro_intro_done', '1');
+  }).observe($('profOverlay'), { attributes: true, attributeFilter: ['class'] });
+  ['change','blur'].forEach(ev => $('profName').addEventListener(ev, e => { localStorage.setItem('astro_name', e.target.value.trim()); refresh(); }));
+
+  // "Let's play": the card flies in 3D (one spin along an arc) into the profile chip, then closes.
+  let flying = false;
+  $('profPlay').addEventListener('click', () => {
+    const overlay = $('profOverlay'), card = $('profCard');
+    if(flying) return;
+    if(window.matchMedia('(prefers-reduced-motion:reduce)').matches || document.body.classList.contains('reduce-motion') || document.body.classList.contains('perf-mode') || !card.animate){ overlay.classList.remove('open'); return; }
+    flying = true;
+    card.classList.remove('spin');
+    const c = card.getBoundingClientRect(), t = nameChip.getBoundingClientRect();
+    const dx = (t.left + t.width/2) - (c.left + c.width/2);
+    const dy = (t.top + t.height/2) - (c.top + c.height/2);
+    const sc = Math.max(.04, Math.min(t.width / c.width, t.height / c.height));
+    const P = 'perspective(900px) ';
+    const ms = 1000, ease = 'cubic-bezier(.5,0,.3,1)';
+    const fly = card.animate([
+      { transform: P + 'translate(0,0) rotateX(0) rotateY(0) scale(1)', opacity: 1, offset: 0 },
+      { transform: P + 'translate(' + dx*.3 + 'px,' + (dy*.3 - 110) + 'px) rotateX(22deg) rotateY(150deg) scale(.7)', opacity: 1, offset: .4 },
+      { transform: P + 'translate(' + dx + 'px,' + dy + 'px) rotateX(0) rotateY(360deg) scale(' + sc + ')', opacity: .15, offset: 1 }
+    ], { duration: ms, easing: ease, fill: 'forwards' });
+    overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-in', fill: 'forwards' });
+    fly.onfinish = () => {
+      overlay.classList.remove('open');
+      card.getAnimations().forEach(a => a.cancel());
+      overlay.getAnimations().forEach(a => a.cancel());
+      flying = false;
+      nameChip.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 400 });
+    };
+  });
+
   // Show it after the ad is closed. If no ad shows up within 4 seconds, show it anyway.
   const ad = $('adOverlay');
   let adSeen = false;
   new MutationObserver(() => {
     if(ad.style.display === 'flex') adSeen = true;
-    else if(adSeen){ adSeen = false; showProfile(); }
+    else if(adSeen){ adSeen = false; showIntroOnce(); }
   }).observe(ad, { attributes:true, attributeFilter:['style'] });
-  setTimeout(() => { if(!adSeen && ad.style.display === 'none') showProfile(); }, 4000);
+  setTimeout(() => { if(!adSeen && ad.style.display === 'none') showIntroOnce(); }, 4000);
 
   /* ---------- Settings > Advanced ---------- */
   const adv = document.createElement('div');
-  adv.innerHTML = '<div class="settings-label">Advanced</div><label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer"><input type="checkbox" id="advFavs"> Favorites folder (save more than 3 games)</label>';
+  adv.innerHTML = '<div class="settings-label">Advanced</div><label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer"><input type="checkbox" id="advFavs"> Favorites folder (save more than 3 games)</label>' +
+    '<div class="adv-sub">Looks &amp; performance</div>' +
+    '<label class="adv-row"><input type="checkbox" id="advMotion"> Reduce motion (no spin, fly or fade animations)</label>' +
+    '<label class="adv-row"><input type="checkbox" id="advPerf"> Performance mode (no blur, shadows or animations)</label>' +
+    '<label class="adv-row">Layout size <select id="advSize"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></label>' +
+    '<div class="adv-sub">Dev tools</div>' +
+    '<label class="adv-row"><input type="checkbox" id="advConsole"> 🐞 On-screen console (not available on Messages or Vee-Forum)</label>' +
+    '<label class="adv-row"><input type="checkbox" id="advConsoleOpen"> Start with the console open</label>' +
+    '<label class="adv-row"><input type="checkbox" id="advConsoleErr"> Console shows errors only</label>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="pill" id="advDebugBtn">Show debug info</button><button class="pill" id="advIntroBtn">Reset intro card</button></div>' +
+    '<pre class="adv-debug" id="advDebug"></pre>';
   document.querySelector('#settingsOverlay .settings-row').before(adv);
   const favSwitch = $('advFavs');
   favSwitch.checked = localStorage.getItem('astro_adv_favs') === '1';
@@ -1957,6 +2346,78 @@ body:not(.favs-on) .fav-btn,body:not(.favs-on) #favBox{display:none}
     applyFavSwitch();
   });
   applyFavSwitch();
+
+  const consoleSwitch = $('advConsole');
+  consoleSwitch.checked = localStorage.getItem('astro_adv_console') === '1';
+  consoleSwitch.addEventListener('change', () => {
+    localStorage.setItem('astro_adv_console', consoleSwitch.checked ? '1' : '0');
+  });
+
+  // simple on/off options that just save and (optionally) add a class to the page
+  const flagOpt = (id, key, cls) => {
+    const el = $(id);
+    el.checked = localStorage.getItem(key) === '1';
+    const apply = () => { if(cls) document.body.classList.toggle(cls, el.checked); };
+    el.addEventListener('change', () => { localStorage.setItem(key, el.checked ? '1' : '0'); apply(); });
+    apply();
+  };
+  flagOpt('advMotion', 'astro_adv_motion', 'reduce-motion');
+  flagOpt('advPerf', 'astro_adv_perf', 'perf-mode');
+  flagOpt('advConsoleOpen', 'astro_adv_console_open', null);
+  flagOpt('advConsoleErr', 'astro_adv_console_errors', null);
+
+  const sizeSel = $('advSize');
+  const applySize = () => {
+    ['small','normal','large'].forEach(v => document.body.classList.toggle('size-' + v, sizeSel.value === v));
+  };
+  sizeSel.value = localStorage.getItem('astro_adv_size') || 'normal';
+  sizeSel.addEventListener('change', () => { localStorage.setItem('astro_adv_size', sizeSel.value); applySize(); });
+  applySize();
+
+  $('advIntroBtn').onclick = e => {
+    localStorage.removeItem('astro_intro_done');
+    e.target.textContent = '✓ Intro card will show next visit';
+  };
+
+  const idbCount = () => new Promise(res => {
+    try{
+      const r = indexedDB.open('astro_offline', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('html', { keyPath: 'path' }); r.result.createObjectStore('meta', { keyPath: 'path' }); };
+      r.onsuccess = () => { try{ const q = r.result.transaction('meta').objectStore('meta').count(); q.onsuccess = () => res(q.result); q.onerror = () => res('?'); }catch(e){ res('?'); } };
+      r.onerror = () => res('?');
+    }catch(e){ res('?'); }
+  });
+  async function debugText(){
+    const mb = n => (n / 1048576).toFixed(1) + ' MB';
+    let shop = 'not scanned yet';
+    try{
+      const c = JSON.parse(localStorage.getItem('astro_shop_cache'));
+      if(c && c.files) shop = c.files.length + ' files on ' + c.branch + ', scanned ' + Math.round((Date.now() - c.t) / 60000) + ' min ago';
+    }catch(e){}
+    let storage = 'n/a';
+    try{ const est = await navigator.storage.estimate(); storage = mb(est.usage) + ' used of ' + mb(est.quota); }catch(e){}
+    const owned = await idbCount();
+    return [
+      'Level ' + level + '  XP ' + xp + '/' + xpNeeded(level) + '  Coins ' + astroCoins(),
+      'Cache stamp: ' + new Date().toISOString().slice(0, 10),
+      'Games searchable: ' + Object.keys(window.fileSources || {}).length,
+      'Shop scan: ' + shop,
+      'Offline games saved: ' + owned,
+      'Browser storage: ' + storage,
+      'Saved settings keys: ' + Object.keys(localStorage).length,
+      'Online: ' + navigator.onLine,
+      'Window: ' + innerWidth + 'x' + innerHeight + ' @' + (window.devicePixelRatio || 1) + 'x',
+      'Modes: motion ' + (document.body.classList.contains('reduce-motion') ? 'reduced' : 'normal') + ', performance ' + (document.body.classList.contains('perf-mode') ? 'on' : 'off') + ', size ' + sizeSel.value,
+      'Browser: ' + navigator.userAgent
+    ].join('\n');
+  }
+  const dbgBtn = $('advDebugBtn'), dbg = $('advDebug');
+  dbgBtn.onclick = async () => {
+    if(dbg.style.display === 'block'){ dbg.style.display = 'none'; dbgBtn.textContent = 'Show debug info'; return; }
+    dbg.textContent = 'Loading...'; dbg.style.display = 'block'; dbgBtn.textContent = 'Hide debug info';
+    dbg.textContent = await debugText();
+  };
+  dbg.onclick = () => { try{ navigator.clipboard.writeText(dbg.textContent); dbgBtn.textContent = 'Copied ✓'; setTimeout(() => dbgBtn.textContent = 'Hide debug info', 1200); }catch(e){} };
 
   addStars();
   refresh();
@@ -2160,6 +2621,281 @@ body:not(.favs-on) .fav-btn,body:not(.favs-on) #favBox{display:none}
     if(![...sel.options].some(o => o.value === savedFont)) $('apFontCustom').value = savedFont;
     else sel.value = savedFont;
   }
+})();
+</script>
+
+<!-- ================= OFFLINE SHOP (coins -> offline games saved on this device) ================= -->
+<style>
+.shop-modal{width:min(760px,94vw);max-height:88vh;display:flex;flex-direction:column;border-radius:22px;background:#08090f;border:2px solid var(--accent);color:#fff;box-shadow:0 0 50px var(--line);overflow:hidden}
+.shop-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid var(--line)}
+.shop-head h2{margin:0;font-size:20px;flex:1;min-width:140px}
+.shop-coins{font-weight:800;color:#ffd166}
+.shop-tools{display:flex;gap:8px;flex-wrap:wrap;padding:10px 18px}
+.shop-tools input,.shop-tools select{flex:1;min-width:140px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:#fff;font-weight:600}
+.shop-tools select{flex:0 0 auto;min-width:0}
+.shop-tabs{display:flex;gap:8px;padding:0 18px}
+.shop-tabs button.on{background:rgba(76,194,255,.18);border-color:var(--accent);color:#fff}
+.shop-note{padding:8px 18px;font-size:12px;color:rgba(255,255,255,.55)}
+.shop-list{flex:1;overflow:auto;padding:6px 18px 16px}
+.shop-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.shop-row .nm{flex:1;min-width:0}
+.shop-row .nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shop-row .nm small{color:rgba(255,255,255,.55)}
+.shop-row .pr{font-weight:800;color:#ffd166;white-space:nowrap}
+.shop-row button{min-width:92px}
+.shop-row button:disabled{opacity:.45;cursor:not-allowed}
+.shop-empty{padding:30px 0;text-align:center;color:rgba(255,255,255,.6)}
+</style>
+
+<div class="settings-overlay" id="shopOverlay" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="shop-modal">
+    <div class="shop-head">
+      <h2>🛒 Offline Shop</h2>
+      <span class="shop-coins" id="shopCoins"></span>
+      <button class="pill" onclick="document.getElementById('shopOverlay').classList.remove('open')">Close</button>
+    </div>
+    <div class="shop-tabs">
+      <button class="pill on" id="shopTabStore">Store</button>
+      <button class="pill" id="shopTabOwned">My offline games</button>
+    </div>
+    <div class="shop-tools">
+      <input id="shopSearch" placeholder="Search games...">
+      <select id="shopSort"><option value="price">Price: low to high</option><option value="name">Name A-Z</option><option value="level">Level needed</option></select>
+    </div>
+    <div class="shop-list" id="shopList"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const OWNER = 'CoolDude2349', REPO = 'Offline-HTML-Games-Pack', DIR = 'offline/';
+  const BRANCHES = ['master', 'main'];
+  const JSDELIVR_LIMIT = 20 * 1048576;   // jsDelivr will not serve GitHub files over 20 MB
+  const PAGE = 60;
+  let skipped = 0, items = [], branch = 'master', tab = 'store', shown = PAGE, scanning = false, scanError = '';
+  const owned = new Map();        // path -> meta
+  const busy = new Map();         // path -> progress 0..1
+
+  /* ---------- prices: bigger game = higher level needed + higher price ---------- */
+  function priceOf(it){
+    const mb = it.size / 1048576;
+    const lvl = Math.min(80, 3 + Math.round(mb * 2));
+    const price = Math.round((150 + mb * 120 + lvl * 20) / 10) * 10;
+    return { level: lvl, price };
+  }
+  const niceName = path => {
+    const parts = path.replace(/^offline\//, '').split('/');
+    let n = parts.pop().replace(/\.html?$/i, '');
+    if(/^(index|game|main)$/i.test(n) && parts.length) n = parts.pop();
+    try{ n = decodeURIComponent(n); }catch(e){}
+    return n.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim() || path;
+  };
+  const rawUrl = (path, br) => 'https://cdn.jsdelivr.net/gh/' + OWNER + '/' + REPO + '@' + (br || branch) + '/' + path.split('/').map(encodeURIComponent).join('/');
+  const mbText = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
+
+  /* ---------- storage on this device (IndexedDB) ---------- */
+  const openDb = () => new Promise((res, rej) => {
+    const r = indexedDB.open('astro_offline', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('html', { keyPath: 'path' }); r.result.createObjectStore('meta', { keyPath: 'path' }); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  const dbDo = (stores, mode, fn) => openDb().then(db => new Promise((res, rej) => {
+    const t = db.transaction(stores, mode);
+    const out = fn.apply(null, stores.map(n => t.objectStore(n)));
+    t.oncomplete = () => res(out && out.result);
+    t.onerror = t.onabort = () => rej(t.error);
+  }));
+  const loadOwned = () => dbDo(['meta'], 'readonly', m => m.getAll()).then(list => { owned.clear(); (list || []).forEach(x => owned.set(x.path, x)); }).catch(() => {});
+  const saveGame = (it, html) => dbDo(['html', 'meta'], 'readwrite', (h, m) => {
+    h.put({ path: it.path, html });
+    return m.put({ path: it.path, name: it.name, size: it.size, t: Date.now() });
+  });
+  const getHtml = path => dbDo(['html'], 'readonly', h => h.get(path)).then(r => r && r.html);
+  const removeGame = path => dbDo(['html', 'meta'], 'readwrite', (h, m) => { h.delete(path); return m.delete(path); });
+
+  /* ---------- auto scan of the GitHub folder (GitHub API) ---------- */
+  const cacheGet = () => { try{ return JSON.parse(localStorage.getItem('astro_shop_cache')); }catch(e){ return null; } };
+  const isHtml = p => /\.html?$/i.test(p);
+
+  async function ghJson(url){
+    const r = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
+    if(r.status === 403 || r.status === 429) throw new Error('GitHub is limiting scans right now (try again in a little while).');
+    if(r.status === 404) return null;
+    if(!r.ok) throw new Error('GitHub error ' + r.status);
+    return r.json();
+  }
+  async function walk(dir, br, depth){
+    const list = await ghJson('https://api.github.com/repos/' + OWNER + '/' + REPO + '/contents/' + dir.split('/').map(encodeURIComponent).join('/') + '?ref=' + br);
+    let out = [];
+    for(const e of (list || [])){
+      if(e.type === 'file' && isHtml(e.path)) out.push({ path: e.path, size: e.size || 0 });
+      else if(e.type === 'dir' && depth < 6) out = out.concat(await walk(e.path, br, depth + 1));
+    }
+    return out;
+  }
+  async function scan(force){
+    const c = cacheGet();
+    if(!force && c && c.files && Date.now() - c.t < 6 * 3600e3){ branch = c.branch; return c.files; }
+    try{
+      for(const br of BRANCHES){
+        const j = await ghJson('https://api.github.com/repos/' + OWNER + '/' + REPO + '/git/trees/' + br + '?recursive=1');
+        if(!j) continue;
+        let files = j.truncated ? await walk(DIR.replace(/\/$/, ''), br, 0)
+          : (j.tree || []).filter(x => x.type === 'blob' && x.path.indexOf(DIR) === 0 && isHtml(x.path)).map(x => ({ path: x.path, size: x.size || 0 }));
+        branch = br;
+        try{ localStorage.setItem('astro_shop_cache', JSON.stringify({ t: Date.now(), branch: br, files })); }catch(e){}
+        return files;
+      }
+      throw new Error('Could not find the offline folder in that repository.');
+    }catch(err){
+      if(c && c.files){ branch = c.branch; return c.files; }   // fall back to the last scan
+      throw err;
+    }
+  }
+  async function runScan(force){
+    if(scanning) return;
+    scanning = true; scanError = ''; render();
+    try{
+      const files = await scan(force);
+      // Anything over jsDelivr's 20 MB limit can't be downloaded, so it is left out of the shop entirely.
+      items = files.filter(f => f.size <= JSDELIVR_LIMIT).map(f => ({ path: f.path, size: f.size, name: niceName(f.path) }));
+      skipped = files.length - items.length;
+    }catch(err){
+      scanError = (navigator.onLine === false ? 'You are offline, so the store cannot be scanned. ' : '') + (err.message || err);
+    }
+    scanning = false; render();
+  }
+
+  /* ---------- download through jsDelivr ---------- */
+  async function download(it){
+    const r = await fetch(rawUrl(it.path));
+    if(!r.ok) throw new Error(it.size > JSDELIVR_LIMIT ? 'Too big for jsDelivr (20 MB limit).' : 'Download failed (HTTP ' + r.status + ').');
+    const total = it.size || +r.headers.get('content-length') || 0;
+    const chunks = []; let got = 0;
+    if(r.body && r.body.getReader){
+      const rd = r.body.getReader();
+      for(;;){
+        const x = await rd.read();
+        if(x.done) break;
+        chunks.push(x.value); got += x.value.length;
+        busy.set(it.path, total ? Math.min(.99, got / total) : 0); paintProgress(it.path);
+      }
+      return new Blob(chunks).text();
+    }
+    return r.text();
+  }
+  async function buy(it){
+    const p = priceOf(it);
+    if(busy.has(it.path) || owned.has(it.path) || level < p.level || astroCoins() < p.price) return;
+    busy.set(it.path, 0); render();
+    try{
+      const html = await download(it);
+      await saveGame(it, html);
+      astroSetCoins(astroCoins() - p.price);       // you only pay once it is saved
+      await loadOwned();
+      try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+    }catch(err){
+      alert('Could not get "' + it.name + '": ' + (err.message || err));
+    }
+    busy.delete(it.path); render();
+  }
+  async function play(path, name){
+    const html = await getHtml(path);
+    if(!html){ alert('That saved game could not be read. Remove it and buy it again.'); return; }
+    $('shopOverlay').classList.remove('open');
+    addXP(xpPerGame());
+    window.openLocalPage(name, html, rawUrl(path));
+  }
+
+  /* ---------- drawing the shop ---------- */
+  function paintProgress(path){
+    const b = document.querySelector('[data-buy="' + CSS.escape(path) + '"]');
+    if(b) b.textContent = Math.round((busy.get(path) || 0) * 100) + '%';
+  }
+  function btn(text, fn, disabled){
+    const b = document.createElement('button');
+    b.className = 'pill'; b.textContent = text; b.disabled = !!disabled;
+    if(fn) b.onclick = fn;
+    return b;
+  }
+  function row(nameText, sub, priceText, button){
+    const d = document.createElement('div'); d.className = 'shop-row';
+    const nm = document.createElement('div'); nm.className = 'nm';
+    const b = document.createElement('b'); b.textContent = nameText; b.title = nameText;
+    const sm = document.createElement('small'); sm.textContent = sub;
+    nm.appendChild(b); nm.appendChild(sm); d.appendChild(nm);
+    if(priceText){ const p = document.createElement('div'); p.className = 'pr'; p.textContent = priceText; d.appendChild(p); }
+    d.appendChild(button);
+    return d;
+  }
+  function render(){
+    $('shopCoins').textContent = '🪙 ' + astroCoins().toLocaleString() + '  ·  ⭐ Lv ' + level;
+    $('shopTabStore').classList.toggle('on', tab === 'store');
+    $('shopTabOwned').classList.toggle('on', tab === 'owned');
+    $('shopTabOwned').textContent = 'My offline games (' + owned.size + ')';
+    const list = $('shopList'), q = $('shopSearch').value.trim().toLowerCase(), sort = $('shopSort').value;
+    list.textContent = '';
+    if(tab === 'owned'){
+      const mine = [...owned.values()].filter(m => m.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+      if(!mine.length){ list.innerHTML = '<div class="shop-empty">Nothing here yet. Earn coins by playing games, then buy one in the Store.</div>'; return; }
+      mine.forEach(m => {
+        const act = document.createElement('span');
+        act.style.display = 'flex'; act.style.gap = '6px';
+        act.appendChild(btn('Play', () => play(m.path, m.name)));
+        act.appendChild(btn('Remove', () => { if(confirm('Remove "' + m.name + '" from this device? You will not get coins back.')) removeGame(m.path).then(loadOwned).then(render); }));
+        list.appendChild(row(m.name, mbText(m.size), '', act));
+      });
+      return;
+    }
+    if(scanning) return;   // the scan runs quietly in the background
+    if(scanError){ list.innerHTML = ''; const e = document.createElement('div'); e.className = 'shop-empty'; e.textContent = scanError; list.appendChild(e); return; }
+    const ok = items.filter(it => it.name.toLowerCase().includes(q));
+    ok.sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : sort === 'level' ? (priceOf(a).level - priceOf(b).level || a.name.localeCompare(b.name)) : (priceOf(a).price - priceOf(b).price || a.name.localeCompare(b.name)));
+    if(!ok.length){ list.innerHTML = '<div class="shop-empty">No games match.</div>'; return; }
+    ok.slice(0, shown).forEach(it => {
+      const p = priceOf(it), have = astroCoins();
+      let b;
+      if(owned.has(it.path)) b = btn('Owned ✓', () => play(it.path, it.name));
+      else if(busy.has(it.path)){ b = btn(Math.round(busy.get(it.path) * 100) + '%', null, true); b.dataset.buy = it.path; }
+      else if(it.size > JSDELIVR_LIMIT) b = btn('Too big', null, true);
+      else if(level < p.level) b = btn('Need Lv ' + p.level, null, true);
+      else if(have < p.price) b = btn('Need ' + (p.price - have).toLocaleString() + ' 🪙', null, true);
+      else if(navigator.onLine === false) b = btn('Offline', null, true);
+      else b = btn('Buy', () => buy(it));
+      list.appendChild(row(it.name, mbText(it.size) + ' · Lv ' + p.level + ' needed', owned.has(it.path) ? '' : '🪙 ' + p.price.toLocaleString(), b));
+    });
+    if(ok.length > shown){
+      const more = btn('Show more (' + (ok.length - shown) + ')', () => { shown += PAGE; render(); });
+      more.style.margin = '12px auto'; more.style.display = 'block';
+      list.appendChild(more);
+    }
+  }
+
+  async function openShop(){
+    $('shopOverlay').classList.add('open');
+    await loadOwned();
+    render();
+    if(!items.length && !scanning) runScan(false);
+  }
+
+  /* ---------- buttons on the main page ---------- */
+  const bar = document.querySelector('.stats-bar');
+  const coinChip = document.createElement('span'); coinChip.className = 'stat'; coinChip.id = 'coinChip';
+  const shopBtn = document.createElement('button'); shopBtn.className = 'pill'; shopBtn.textContent = '🛒 Shop';
+  shopBtn.onclick = openShop;
+  bar.prepend(shopBtn); bar.prepend(coinChip);
+  const paintCoins = () => { coinChip.textContent = '🪙 ' + astroCoins().toLocaleString(); if($('shopOverlay').classList.contains('open')) render(); };
+  window.addEventListener('astro-coins', paintCoins);
+  paintCoins();
+
+  $('shopTabStore').onclick = () => { tab = 'store'; render(); };
+  $('shopTabOwned').onclick = () => { tab = 'owned'; render(); };
+  $('shopSearch').addEventListener('input', () => { shown = PAGE; render(); });
+  $('shopSort').addEventListener('change', () => { shown = PAGE; render(); });
+  window.addEventListener('online', () => { if($('shopOverlay').classList.contains('open')) render(); });
+  window.addEventListener('offline', () => { if($('shopOverlay').classList.contains('open')) render(); });
 })();
 </script>
 </body>
